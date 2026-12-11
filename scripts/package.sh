@@ -11,9 +11,11 @@ BIN="$(swift build -c release "${ARCHS[@]}" --show-bin-path)/Bufer"
 
 rm -rf dist
 APP=dist/Bufer.app
-mkdir -p "$APP/Contents/MacOS"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/Bufer"
 cp Info.plist "$APP/Contents/Info.plist"
+# Rendered from assets/AppIcon.svg (see the note in that file).
+cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 if [ -n "$VERSION" ]; then
     /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$APP/Contents/Info.plist"
 fi

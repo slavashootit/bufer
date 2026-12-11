@@ -48,6 +48,7 @@ struct PanelView: View {
         }
         .frame(width: 720, height: 540)
         .background(.regularMaterial)
+        .tint(Brand.color)
         .onAppear { searchFocused = true }
         .onChange(of: model.focusToken) { _, _ in searchFocused = true }
     }
@@ -65,7 +66,7 @@ struct PanelView: View {
                     .font(.caption)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
-                    .background(Capsule().fill(Color.accentColor.opacity(0.25)))
+                    .background(Capsule().fill(Brand.selection))
             }
         }
         .padding(.horizontal, 14)
@@ -234,7 +235,7 @@ struct SidebarRow: View {
             .contentShape(Rectangle())
             .background(
                 RoundedRectangle(cornerRadius: 6)
-                    .fill(isSelected ? Color.accentColor.opacity(0.22) : Color.clear)
+                    .fill(isSelected ? Brand.selection : Color.clear)
             )
         }
         .buttonStyle(.plain)
@@ -265,7 +266,7 @@ struct ClipRow: View {
             VStack(alignment: .trailing, spacing: 4) {
                 if isMarked {
                     Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(Color.accentColor)
+                        .foregroundStyle(Brand.color)
                 }
                 if item.pinned {
                     Image(systemName: "pin.fill").font(.caption)
@@ -278,7 +279,7 @@ struct ClipRow: View {
         .padding(8)
         .background(
             RoundedRectangle(cornerRadius: 8)
-                .fill(isSelected ? Color.accentColor.opacity(0.25) : Color.clear)
+                .fill(isSelected ? Brand.selection : Color.clear)
         )
     }
 
@@ -373,7 +374,7 @@ struct ImageTile: View {
                 HStack(spacing: 4) {
                     if item.pinned { Image(systemName: "pin.fill").font(.caption2) }
                     if isMarked {
-                        Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.accentColor)
+                        Image(systemName: "checkmark.circle.fill").foregroundStyle(Brand.color)
                     } else if index < 9 {
                         Text("⌘\(index + 1)").font(.caption2.monospacedDigit())
                     }
@@ -385,7 +386,7 @@ struct ImageTile: View {
             .frame(height: 104)
             .overlay(
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .stroke(isSelected || isMarked ? Color.accentColor : Color.clear, lineWidth: 2)
+                    .stroke(isSelected || isMarked ? Brand.color : Color.clear, lineWidth: 2)
             )
             HStack(spacing: 5) {
                 AppIconView(bundleID: item.appID).frame(width: 13, height: 13)
@@ -508,7 +509,7 @@ struct UpdateButton: View {
             Divider()
             Button(action: { updater.install() }) {
                 HStack(spacing: 8) {
-                    Image(systemName: "arrow.down.circle.fill").foregroundStyle(Color.accentColor)
+                    Image(systemName: "arrow.down.circle.fill").foregroundStyle(Brand.color)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(title(release.version)).fontWeight(.semibold)
                         if case .failed(let text) = updater.phase {

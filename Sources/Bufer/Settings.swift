@@ -152,6 +152,7 @@ struct SettingsView: View {
         }
         .padding(16)
         .frame(width: 560, height: 420)
+        .tint(Brand.color)
     }
 }
 

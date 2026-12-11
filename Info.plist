@@ -6,6 +6,8 @@
 	<string>Bufer</string>
 	<key>CFBundleExecutable</key>
 	<string>Bufer</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
 	<string>com.slava.bufer</string>
 	<key>CFBundleName</key>

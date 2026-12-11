@@ -312,8 +312,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func setUpStatusItem() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        statusItem.button?.image = NSImage(systemSymbolName: "doc.on.clipboard",
-                                           accessibilityDescription: "Bufer")
+        refreshStatusIcon()
 
         let menu = NSMenu()
         menu.delegate = self
@@ -443,7 +442,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func togglePause() {
         monitor.isPaused.toggle()
-        statusItem.button?.appearsDisabled = monitor.isPaused
+        refreshStatusIcon()
+    }
+
+    func refreshStatusIcon() {
+        statusItem?.button?.image = MenuBarGlyph.image(monitor.isPaused ? .paused : .recording)
     }
 
     @objc private func openAccessibilitySettings() {

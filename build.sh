@@ -8,9 +8,11 @@ BIN="$(swift build -c release --show-bin-path)/Bufer"
 
 APP=build/Bufer.app
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/Bufer"
 cp Info.plist "$APP/Contents/Info.plist"
+# Rendered from assets/AppIcon.svg (see the note in that file).
+cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 
 # A stable signing identity keeps the Accessibility permission across rebuilds.
 # Ad-hoc signing changes the signature every build, so macOS silently drops it.
