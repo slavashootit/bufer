@@ -35,6 +35,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             NSApp.terminate(nil)
             return
         }
+        Thumbnails.folder = store.baseURL.appendingPathComponent("thumbs", isDirectory: true)
+        Thumbnails.sweep(imagesFolder: store.imagesURL)
         Prefs.migrateRetention()
         applyRetention()
 
@@ -65,11 +67,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Self.updater.start()
 
         // Kadr's menu has an "Історія буфера" item that opens this panel.
+        // Named after the bundle, so a test copy does not answer for the real Bufer.
         DistributedNotificationCenter.default().addObserver(
-            forName: Notification.Name("com.slava.bufer.showPanel"), object: nil, queue: .main
+            forName: Notification.Name((Bundle.main.bundleIdentifier ?? "com.slava.bufer") + ".showPanel"),
+            object: nil, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.panel.show() }
         }
+
+        #if BUFER_TEST
+        TestHooks.install(self)
+        LagMeter.start()
+        #endif
 
         // Age-based cleanup also has to run while Bufer just sits in the menu bar.
         let timer = Timer(timeInterval: 3600, repeats: true) { [weak self] _ in
@@ -189,6 +198,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             switch capture.category {
             case .image:
                 if let path = saved.imagePath {
+                    Thumbnails.prepare(path)
                     enricher.recognizeText(id: saved.id, imageURL: URL(fileURLWithPath: path))
                 }
             case .link:
@@ -230,11 +240,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // to the app you were typing in. Nudge it, wait for the switch, then press ⌘V there.
         if NSApp.isActive { NSApp.hide(nil) }
         target?.activate(options: [])
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-            let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "none"
-            Log.info("posting Cmd+V, frontmost \(front)")
-            Paster.pressCommandV()
-        }
+        Paster.pasteWhenReady(into: target)
     }
 
     // MARK: - Alerts
@@ -400,7 +406,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let entry = ActionMenuItem(title, symbol: clip.category.symbol) { [weak self] in
                 self?.execute(PasteRequest(items: [clip], plain: false), target: target)
             }
-            if clip.kind == .image, let thumb = clip.imagePath.flatMap(Thumbnails.thumb)?.image.copy() as? NSImage {
+            if clip.kind == .image, let thumb = clip.imagePath.flatMap(Thumbnails.quick)?.copy() as? NSImage {
                 let size = thumb.representations.first.map { CGSize(width: $0.pixelsWide, height: $0.pixelsHigh) } ?? CGSize(width: 3, height: 2)
                 thumb.size = NSSize(width: 34 * size.width / max(1, size.height), height: 34)
                 if thumb.size.width > 70 { thumb.size = NSSize(width: 70, height: 70 * size.height / max(1, size.width)) }
@@ -430,4 +436,57 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             NSWorkspace.shared.open(url)
         }
     }
+
+    #if BUFER_TEST
+    /// Commands for scripts/test-copy.sh. Test builds only.
+    func runTestCommand(_ cmd: String) {
+        let m = panel.model
+        switch true {
+        case cmd == "show": panel.show()
+        case cmd == "hide": panel.hide(); settings.hideForTest()
+        case cmd == "preview": m.previewing.toggle()
+        case cmd == "down": m.move(m.gridColumns)
+        case cmd == "mark": m.markSelected(); m.move(1); m.markSelected()
+        case cmd == "lag": LagMeter.report(to: store.baseURL)
+        case cmd.hasPrefix("query:"): m.query = String(cmd.dropFirst(6))
+        case cmd == "scope:all": m.scope = .all
+        case cmd == "scope:pinned": m.scope = .pinned
+        case cmd == "scope:snippets": m.scope = .snippets
+        case cmd.hasPrefix("scope:cat:"): m.scope = .category(ClipCategory(rawValue: Int(cmd.dropFirst(10)) ?? 0) ?? .text)
+        case cmd.hasPrefix("scope:app:"): m.scope = .app(String(cmd.dropFirst(10)))
+        case cmd.hasPrefix("settings:"): settings.show(); settings.selectTabForTest(Int(cmd.dropFirst(9)) ?? 0)
+        case cmd == "menu": statusItem.button?.performClick(nil)
+        case cmd == "scrollend": m.selection = max(0, m.items.count - 1); m.loadMoreIfNeeded(after: m.selection)
+        default: Log.info("unknown test command \(cmd)")
+        }
+    }
+    #endif
 }
+
+#if BUFER_TEST
+/// Longest time the main thread did not answer, measured from a background thread every 5 ms.
+enum LagMeter {
+    nonisolated(unsafe) private static var worst: TimeInterval = 0
+    static func start() {
+        Thread.detachNewThread {
+            while true {
+                let sent = Date()
+                let done = DispatchSemaphore(value: 0)
+                DispatchQueue.main.async { done.signal() }
+                done.wait()
+                worst = max(worst, Date().timeIntervalSince(sent))
+                Thread.sleep(forTimeInterval: 0.005)
+            }
+        }
+    }
+    static func report(to folder: URL) {
+        let line = "\(Int(worst * 1000))\n"
+        if let h = try? FileHandle(forWritingTo: folder.appendingPathComponent("lag.txt")) {
+            h.seekToEndOfFile(); h.write(Data(line.utf8)); try? h.close()
+        } else {
+            try? line.write(to: folder.appendingPathComponent("lag.txt"), atomically: true, encoding: .utf8)
+        }
+        worst = 0
+    }
+}
+#endif

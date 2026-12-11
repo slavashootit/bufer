@@ -12,7 +12,8 @@ final class Panel: NSPanel {
 @MainActor
 final class PanelModel: ObservableObject {
     @Published var query = "" {
-        didSet { if query != oldValue { selection = 0; reload() } }
+        // Typing only changes the list; sidebar counts stay as they are.
+        didSet { if query != oldValue { selection = 0; reloadItems() } }
     }
     @Published var scope: ClipScope = .all {
         didSet { if scope != oldValue { selection = 0; reload() } }
@@ -70,11 +71,22 @@ final class PanelModel: ObservableObject {
         let wanted = max(Self.pageSize, items.count)
         items = store.fetch(query: query, scope: scope, limit: wanted)
         hasMore = items.count == wanted
+        reloadSidebar()
+        if selection >= items.count { selection = max(0, items.count - 1) }
+        if items.isEmpty { previewing = false }
+    }
+
+    func reloadItems() {
+        items = store.fetch(query: query, scope: scope, limit: Self.pageSize)
+        hasMore = items.count == Self.pageSize
+        if selection >= items.count { selection = max(0, items.count - 1) }
+        if items.isEmpty { previewing = false }
+    }
+
+    private func reloadSidebar() {
         apps = store.apps()
         counts = store.categoryCounts()
         pinnedCount = store.pinnedCount()
-        if selection >= items.count { selection = max(0, items.count - 1) }
-        if items.isEmpty { previewing = false }
     }
 
     /// Next page when the list is scrolled to its end.

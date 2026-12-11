@@ -63,13 +63,35 @@ enum Paster {
         case .image:
             guard let path = first.imagePath,
                   let png = try? Data(contentsOf: URL(fileURLWithPath: path)) else { return }
-            pb.setData(png, forType: .png)
-            if let tiff = NSImage(data: png)?.tiffRepresentation {
-                pb.setData(tiff, forType: .tiff)
-            }
+            // TIFF of a 5K picture is ~60 MB and 0.1 s of work: made only if an app asks for it.
+            let item = NSPasteboardItem()
+            item.setData(png, forType: .png)
+            item.setDataProvider(TIFFProvider.shared, forTypes: [.tiff])
+            TIFFProvider.shared.png = png
+            pb.writeObjects([item])
         case .files:
             pb.writeObjects(first.files.map { URL(fileURLWithPath: $0) as NSURL })
         }
+    }
+
+    /// Waits until `target` is really in front (checked every 15 ms, at most 0.5 s), then presses ⌘V.
+    /// A fixed pause was either too short for a slow app or a needless 0.2 s for a fast one.
+    static func pasteWhenReady(into target: NSRunningApplication?, then done: @escaping () -> Void = {}) {
+        let deadline = Date().addingTimeInterval(0.5)
+        func attempt() {
+            let front = NSWorkspace.shared.frontmostApplication
+            let ready = target == nil || front?.processIdentifier == target?.processIdentifier
+            if ready || Date() > deadline {
+                // The app needs a moment to put its window's text cursor back.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) {
+                    pressCommandV()
+                    done()
+                }
+            } else {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.015) { attempt() }
+            }
+        }
+        attempt()
     }
 
     /// Key code of the physical V key. Cyrillic layouts route ⌘-shortcuts through
@@ -83,5 +105,16 @@ enum Paster {
         up?.flags = .maskCommand
         down?.post(tap: .cghidEventTap)
         up?.post(tap: .cghidEventTap)
+    }
+}
+
+/// Hands out TIFF of the pasted picture only when an app asks for TIFF.
+final class TIFFProvider: NSObject, NSPasteboardItemDataProvider {
+    static let shared = TIFFProvider()
+    var png: Data?
+
+    func pasteboard(_ pasteboard: NSPasteboard?, item: NSPasteboardItem, provideDataForType type: NSPasteboard.PasteboardType) {
+        guard type == .tiff, let png, let tiff = NSBitmapImageRep(data: png)?.tiffRepresentation else { return }
+        item.setData(tiff, forType: .tiff)
     }
 }

@@ -296,15 +296,11 @@ struct ClipRow: View {
                     .lineLimit(2)
             }
         case .image:
-            if let thumb = item.imagePath.flatMap(Thumbnails.thumb) {
-                Image(nsImage: thumb.image)
-                    .resizable()
-                    .aspectRatio(contentMode: .fit)
-                    .frame(maxHeight: 90, alignment: .leading)
-                    .clipShape(RoundedRectangle(cornerRadius: 4))
-            } else {
-                Text("Зображення")
-            }
+            let size = item.imagePath.flatMap(Thumbnails.pixelSize) ?? CGSize(width: 16, height: 9)
+            let height = min(90, max(30, size.height))
+            ThumbImage(path: item.imagePath)
+                .frame(width: min(360, height * size.width / max(1, size.height)), height: height)
+                .clipShape(RoundedRectangle(cornerRadius: 4))
         case .files:
             Label(item.preview, systemImage: "doc.on.doc")
                 .font(.system(size: 13))
@@ -329,7 +325,7 @@ struct ClipRow: View {
             }
             if item.hasRichText { parts.append("з форматуванням") }
         case .image:
-            if let size = item.imagePath.flatMap(Thumbnails.thumb)?.pixelSize {
+            if let size = item.imagePath.flatMap(Thumbnails.pixelSize) {
                 parts.append("\(Int(size.width))×\(Int(size.height))")
             }
             if let ocr = item.ocr, !ocr.isEmpty { parts.append("є текст") }
@@ -359,13 +355,9 @@ struct ImageTile: View {
         VStack(alignment: .leading, spacing: 5) {
             ZStack(alignment: .topTrailing) {
                 RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(0.06))
-                if let thumb = item.imagePath.flatMap(Thumbnails.thumb) {
-                    Image(nsImage: thumb.image)
-                        .resizable()
-                        .aspectRatio(contentMode: .fit)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .padding(3)
-                }
+                ThumbImage(path: item.imagePath)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding(3)
                 HStack(spacing: 4) {
                     if item.pinned { Image(systemName: "pin.fill").font(.caption2) }
                     if isMarked {
@@ -409,6 +401,7 @@ struct ImageTile: View {
 /// Full view of the selected item over the list (Space or ⌘Y).
 struct PreviewView: View {
     let item: ClipItem
+    @StateObject private var picture = PictureLoader()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -431,7 +424,7 @@ struct PreviewView: View {
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     case .image:
-                        if let path = item.imagePath, let image = NSImage(contentsOfFile: path) {
+                        if let image = picture.image ?? item.imagePath.flatMap({ Thumbnails.cached($0)?.image }) {
                             Image(nsImage: image)
                                 .resizable()
                                 .aspectRatio(contentMode: .fit)
@@ -459,6 +452,9 @@ struct PreviewView: View {
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.regularMaterial)
+        .task(id: item.id) {
+            if item.kind == .image { await picture.preview(item.imagePath) }
+        }
     }
 }
 
@@ -473,42 +469,6 @@ struct AppIconView: View {
         } else {
             Image(systemName: "doc.on.clipboard").foregroundStyle(.secondary)
         }
-    }
-}
-
-/// Small decoded thumbnails, so big screenshots are not decoded at full size for the list.
-enum Thumbnails {
-    final class Thumb {
-        let image: NSImage
-        let pixelSize: CGSize
-        init(image: NSImage, pixelSize: CGSize) {
-            self.image = image
-            self.pixelSize = pixelSize
-        }
-    }
-
-    private static let cache = NSCache<NSString, Thumb>()
-
-    static func thumb(_ path: String) -> Thumb? {
-        if let cached = cache.object(forKey: path as NSString) { return cached }
-        guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil) else {
-            return nil
-        }
-        let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
-        let width = props?[kCGImagePropertyPixelWidth] as? Int ?? 0
-        let height = props?[kCGImagePropertyPixelHeight] as? Int ?? 0
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: 360,
-        ]
-        guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
-            return nil
-        }
-        let thumb = Thumb(image: NSImage(cgImage: cg, size: .zero),
-                          pixelSize: CGSize(width: width, height: height))
-        cache.setObject(thumb, forKey: path as NSString)
-        return thumb
     }
 }
 

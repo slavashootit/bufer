@@ -99,6 +99,19 @@ final class SettingsWindowController {
         self.model = model
     }
 
+    #if BUFER_TEST
+    func hideForTest() { window?.orderOut(nil) }
+    func selectTabForTest(_ index: Int) {
+        guard let host = window?.contentView else { return }
+        func find(_ v: NSView) -> NSTabView? {
+            if let t = v as? NSTabView { return t }
+            for c in v.subviews { if let t = find(c) { return t } }
+            return nil
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { find(host)?.selectTabViewItem(at: index) }
+    }
+    #endif
+
     func show() {
         model.reload()
         if window == nil {

@@ -109,10 +109,33 @@ final class ClipboardMonitor {
             return
         }
         lastChangeCount = count
-        if let capture { onCapture(capture) }
+        guard let capture else { return }
+        switch capture {
+        case .ready(let c):
+            onCapture(c)
+        case .needsPNG(let tiff, let make):
+            // A 5K TIFF takes ~0.4 s to turn into PNG: do it off the main thread.
+            Self.encodeQueue.async {
+                let rep = NSBitmapImageRep(data: tiff)
+                let png = rep?.representation(using: .png, properties: [:])
+                DispatchQueue.main.async { [weak self] in
+                    MainActor.assumeIsolated {
+                        if let png, png.count <= Self.maxImageBytes { self?.onCapture(make(png)) }
+                    }
+                }
+            }
+        }
     }
 
-    private func read() -> Capture? {
+    private static let encodeQueue = DispatchQueue(label: "bufer.encode", qos: .userInitiated)
+
+    /// What one look at the pasteboard found. Pictures that only come as TIFF still need encoding.
+    private enum Found {
+        case ready(Capture)
+        case needsPNG(Data, (Data) -> Capture)
+    }
+
+    private func read() -> Found? {
         let types = Set((pasteboard.types ?? []).map(\.rawValue))
         guard types.isDisjoint(with: Self.secretTypes) else { return nil }
 
@@ -126,8 +149,8 @@ final class ClipboardMonitor {
         // A screenshot belongs to Kadr, not to whatever window happened to be in front.
         // Asked for directly as well: the cached type list can lag behind a write that
         // followed `clearContents()` within the same change count.
-        if types.contains(Self.kadrSourceType)
-            || pasteboard.data(forType: NSPasteboard.PasteboardType(Self.kadrSourceType)) != nil {
+        let kadrMarker = pasteboard.string(forType: NSPasteboard.PasteboardType(Self.kadrSourceType))
+        if types.contains(Self.kadrSourceType) || kadrMarker != nil {
             appID = Self.kadrBundleID
             appName = "Kadr"
         }
@@ -138,8 +161,8 @@ final class ClipboardMonitor {
             options: [.urlReadingFileURLsOnly: true]
         ) as? [URL], !urls.isEmpty {
             let paths = urls.map(\.path)
-            return Capture(kind: .files, category: .files, files: paths, appID: appID, appName: appName,
-                           hash: Self.hash(Data(("f:" + paths.joined(separator: "\n")).utf8)))
+            return .ready(Capture(kind: .files, category: .files, files: paths, appID: appID, appName: appName,
+                                  hash: Self.hash(Data(("f:" + paths.joined(separator: "\n")).utf8))))
         }
 
         if let text = pasteboard.string(forType: .string),
@@ -153,22 +176,26 @@ final class ClipboardMonitor {
                 rtf = pasteboard.data(forType: .rtf).flatMap { $0.count <= Self.maxRichBytes ? $0 : nil }
                 html = pasteboard.data(forType: .html).flatMap { $0.count <= Self.maxRichBytes ? $0 : nil }
             }
-            return Capture(kind: .text, category: category, text: text, rtf: rtf, html: html,
-                           appID: appID, appName: appName,
-                           hash: Self.hash(Data(("t:" + text).utf8)))
+            return .ready(Capture(kind: .text, category: category, text: text, rtf: rtf, html: html,
+                                  appID: appID, appName: appName,
+                                  hash: Self.hash(Data(("t:" + text).utf8))))
         }
 
-        if let png = pngData(), png.count <= Self.maxImageBytes {
-            return Capture(kind: .image, category: .image, imageData: png, appID: appID, appName: appName,
-                           hash: Self.hash(png))
+        if let png = pasteboard.data(forType: .png) {
+            guard png.count <= Self.maxImageBytes else { return nil }
+            // Kadr names the PNG file it saved: clone it instead of keeping a second copy.
+            var clone: URL?
+            if let path = kadrMarker, path.lowercased().hasSuffix(".png"), FileManager.default.fileExists(atPath: path) {
+                clone = URL(fileURLWithPath: path)
+            }
+            return .ready(Capture(kind: .image, category: .image, imageData: png, imageClone: clone,
+                                  appID: appID, appName: appName, hash: Self.hash(png)))
         }
-        return nil
-    }
-
-    private func pngData() -> Data? {
-        if let png = pasteboard.data(forType: .png) { return png }
-        if let tiff = pasteboard.data(forType: .tiff), let rep = NSBitmapImageRep(data: tiff) {
-            return rep.representation(using: .png, properties: [:])
+        if let tiff = pasteboard.data(forType: .tiff), tiff.count <= Self.maxImageBytes * 4 {
+            let hash = Self.hash(tiff)
+            return .needsPNG(tiff) { png in
+                Capture(kind: .image, category: .image, imageData: png, appID: appID, appName: appName, hash: hash)
+            }
         }
         return nil
     }
