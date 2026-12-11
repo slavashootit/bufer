@@ -28,6 +28,26 @@ final class PanelModel: ObservableObject {
     @Published private(set) var apps: [AppGroup] = []
     @Published private(set) var counts: [ClipCategory: Int] = [:]
     @Published private(set) var pinnedCount = 0
+    /// A short message over the footer, optionally with an action such as «Повернути».
+    struct Notice: Identifiable {
+        let id = UUID()
+        let text: String
+        var actionTitle: String?
+        var action: (() -> Void)?
+    }
+    @Published var notice: Notice?
+    private var noticeTimer: Timer?
+    /// The last deleted item, for «Повернути» and ⌘Z.
+    private var removed: RemovedItem?
+
+    func show(_ notice: Notice) {
+        self.notice = notice
+        noticeTimer?.invalidate()
+        noticeTimer = Timer.scheduledTimer(withTimeInterval: 6, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.notice = nil }
+        }
+    }
+
     /// ⌘⇧V is physically held, so ⇧ in clicks and arrows comes from the hotkey, not the user.
     var hotKeyHeld = false
 
@@ -142,10 +162,29 @@ final class PanelModel: ObservableObject {
         reload()
     }
 
+    /// Deletes with a way back: «Повернути» in the notice or ⌘Z while the panel is open.
     func delete(_ item: ClipItem) {
-        store.delete(item.id)
+        if removed != nil { store.emptyTrash() }
+        removed = store.takeOut(item.id)
         marked.removeAll { $0.id == item.id }
         reload()
+        show(Notice(text: "Запис видалено", actionTitle: "Повернути ⌘Z") { [weak self] in self?.undoDelete() })
+    }
+
+    func undoDelete() {
+        guard let removed else { return }
+        store.putBack(removed)
+        self.removed = nil
+        notice = nil
+        reload()
+    }
+
+    /// The panel closed: deleted items can no longer come back.
+    func forgetRemoved() {
+        guard removed != nil else { return }
+        removed = nil
+        store.emptyTrash()
+        notice = nil
     }
 }
 
@@ -240,6 +279,7 @@ final class PanelController: NSObject, NSWindowDelegate {
         dragWaitTimer?.invalidate()
         dragWaitTimer = nil
         panel.orderOut(nil)
+        model.forgetRemoved()
         // Return focus to the app you came from (no-op if you already clicked elsewhere).
         if NSApp.isActive { NSApp.hide(nil) }
     }
@@ -347,10 +387,13 @@ final class PanelController: NSObject, NSWindowDelegate {
         menu.addItem(.separator())
         if let appID = item.appID {
             let name = item.appName ?? appID
-            menu.addItem(ActionMenuItem("Не записувати з «\(name)»", symbol: "nosign") {
-                if !Prefs.excludedApps.contains(appID) {
-                    Prefs.excludedApps.append(appID)
-                }
+            menu.addItem(ActionMenuItem("Не записувати з «\(name)»", symbol: "nosign") { [weak self] in
+                guard !Prefs.excludedApps.contains(appID) else { return }
+                Prefs.excludedApps.append(appID)
+                self?.model.show(.init(text: "Копіювання з «\(name)» більше не записується", actionTitle: "Повернути") {
+                    Prefs.excludedApps.removeAll { $0 == appID }
+                    self?.model.notice = nil
+                })
             })
         }
         menu.addItem(ActionMenuItem("Видалити", symbol: "trash") { [weak self] in
@@ -406,8 +449,11 @@ final class PanelController: NSObject, NSWindowDelegate {
             onOpenSettings()
         case kVK_ANSI_P where command:
             if let item = model.selected { model.togglePin(item) }
-        case kVK_Delete where command:
+        case kVK_Delete where command && model.query.isEmpty:
+            // With text in the search field ⌘⌫ edits the search, as in any text field.
             if let item = model.selected { model.delete(item) }
+        case kVK_ANSI_Z where command && !flags.contains(.shift) && model.query.isEmpty:
+            model.undoDelete()
         default:
             // ⌘1…⌘9 pastes the n-th visible item.
             if command, let chars = event.charactersIgnoringModifiers,

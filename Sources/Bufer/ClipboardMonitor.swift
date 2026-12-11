@@ -115,10 +115,10 @@ final class ClipboardMonitor {
             onCapture(c)
         case .needsPNG(let tiff, let make):
             // A 5K TIFF takes ~0.4 s to turn into PNG: do it off the main thread.
-            Self.encodeQueue.async {
+            Self.encodeQueue.async { [weak self] in
                 let rep = NSBitmapImageRep(data: tiff)
                 let png = rep?.representation(using: .png, properties: [:])
-                DispatchQueue.main.async { [weak self] in
+                DispatchQueue.main.async {
                     MainActor.assumeIsolated {
                         if let png, png.count <= Self.maxImageBytes { self?.onCapture(make(png)) }
                     }

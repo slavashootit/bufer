@@ -25,6 +25,18 @@ struct PanelView: View {
                     }
                 }
                 Divider()
+                if let notice = model.notice {
+                    HStack(spacing: 10) {
+                        Text(notice.text).font(.callout)
+                        Spacer()
+                        if let title = notice.actionTitle, let action = notice.action {
+                            Button(title, action: action)
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    Divider()
+                }
                 Text(model.marked.isEmpty
                      ? "↩ вставити · ⇧клік позначити кілька · пробіл перегляд · ⇥ розділи · правий клік — ще"
                      : "↩ вставити всі \(model.marked.count) разом · ⌘C скопіювати · Esc зняти позначки")

@@ -225,6 +225,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func execute(_ request: PasteRequest, target: NSRunningApplication?) {
+        // Text together with pictures or files cannot go in one ⌘V: the app would take only one kind.
+        // Paste the text first, then the pictures and files.
+        let texts = request.items.filter { $0.kind == .text }
+        let others = request.items.filter { $0.kind != .text }
+        if request.pasteAfter, !request.plain, !texts.isEmpty, !others.isEmpty {
+            execute(PasteRequest(items: texts, plain: false), target: target) { [weak self] in
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                    self?.execute(PasteRequest(items: others, plain: false), target: target)
+                }
+            }
+            return
+        }
+        execute(request, target: target, then: {})
+    }
+
+    private func execute(_ request: PasteRequest, target: NSRunningApplication?, then done: @escaping () -> Void) {
         Paster.write(request.items, plain: request.plain, store: store)
         monitor.skipCurrentChange()
         for item in request.items { store.touch(item.id) }
@@ -240,7 +256,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // to the app you were typing in. Nudge it, wait for the switch, then press ⌘V there.
         if NSApp.isActive { NSApp.hide(nil) }
         target?.activate(options: [])
-        Paster.pasteWhenReady(into: target)
+        Paster.pasteWhenReady(into: target, then: done)
     }
 
     // MARK: - Alerts
@@ -447,6 +463,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case cmd == "preview": m.previewing.toggle()
         case cmd == "down": m.move(m.gridColumns)
         case cmd == "mark": m.markSelected(); m.move(1); m.markSelected()
+        case cmd == "delete": if let item = m.selected { m.delete(item) }
+        case cmd == "undo": m.undoDelete()
         case cmd == "lag": LagMeter.report(to: store.baseURL)
         case cmd.hasPrefix("query:"): m.query = String(cmd.dropFirst(6))
         case cmd == "scope:all": m.scope = .all

@@ -1,6 +1,6 @@
 import BuferCore
 import AppKit
-import LinkPresentation
+@preconcurrency import LinkPresentation
 import Vision
 
 /// Background extras for new items: text recognition on images and titles for links.
