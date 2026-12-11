@@ -47,6 +47,22 @@ enum Prefs {
         set { defaults.set(newValue, forKey: "historyLimit") }
     }
 
+    /// Pictures take most of the space: unpinned ones older than this many days are removed; 0 means
+    /// they follow `maxAgeDays`.
+    static var imageMaxDays: Int {
+        get { defaults.object(forKey: "imageMaxDays") as? Int ?? 30 }
+        set { defaults.set(newValue, forKey: "imageMaxDays") }
+    }
+
+    /// One-time move to the 0.6 history rules: a 1 000-item limit kept only ~4 days, so text now keeps
+    /// 20 000 items and pictures their own 30 days. Runs once; later choices in settings stay.
+    static func migrateRetention() {
+        guard !defaults.bool(forKey: "retentionV2") else { return }
+        defaults.set(true, forKey: "retentionV2")
+        if historyLimit != 0 && historyLimit < 20_000 { historyLimit = 20_000 }
+        if defaults.object(forKey: "imageMaxDays") == nil { imageMaxDays = 30 }
+    }
+
     /// Unpinned items older than this many days are removed; 0 means never.
     static var maxAgeDays: Int {
         get { defaults.integer(forKey: "maxAgeDays") }

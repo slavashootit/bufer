@@ -1,3 +1,4 @@
+import BuferCore
 import AppKit
 import Carbon.HIToolbox
 import SwiftUI
@@ -46,6 +47,7 @@ final class PanelModel: ObservableObject {
         switch scope {
         case .all: return "Пошук"
         case .pinned: return "Пошук у закріплених"
+        case .snippets: return "Пошук у шаблонах"
         case .category(let category): return "Пошук: \(category.title.lowercased())"
         case .app(let id): return "Пошук у \(apps.first { $0.id == id }?.name ?? "програмі")"
         }
@@ -59,8 +61,15 @@ final class PanelModel: ObservableObject {
         return [ClipScope.all, ClipScope.pinned] + categories + apps.map { ClipScope.app($0.id) }
     }
 
+    private static let pageSize = 300
+    /// False once the last page came back short: everything is loaded.
+    private var hasMore = true
+
     func reload() {
-        items = store.fetch(query: query, scope: scope)
+        // Keep as many rows as were already scrolled into, so a capture does not cut the list back.
+        let wanted = max(Self.pageSize, items.count)
+        items = store.fetch(query: query, scope: scope, limit: wanted)
+        hasMore = items.count == wanted
         apps = store.apps()
         counts = store.categoryCounts()
         pinnedCount = store.pinnedCount()
@@ -68,7 +77,17 @@ final class PanelModel: ObservableObject {
         if items.isEmpty { previewing = false }
     }
 
+    /// Next page when the list is scrolled to its end.
+    func loadMoreIfNeeded(after index: Int) {
+        guard hasMore, index >= items.count - 20 else { return }
+        let page = store.fetch(query: query, scope: scope, limit: Self.pageSize, offset: items.count)
+        hasMore = page.count == Self.pageSize
+        let known = Set(items.map(\.id))
+        items += page.filter { !known.contains($0.id) }
+    }
+
     func reset() {
+        items = []
         query = ""
         scope = .all
         selection = 0

@@ -1,3 +1,4 @@
+import BuferCore
 import AppKit
 import ImageIO
 import SwiftUI
@@ -81,6 +82,7 @@ struct PanelView: View {
                                           isSelected: index == model.selection,
                                           isMarked: model.isMarked(item))
                                     .id(item.id)
+                                    .onAppear { model.loadMoreIfNeeded(after: index) }
                                     .overlay(DragClickArea(
                                         onClick: { flags in onPick(index, flags) },
                                         menu: { menuFor(item) },
@@ -96,6 +98,7 @@ struct PanelView: View {
                                         isSelected: index == model.selection,
                                         isMarked: model.isMarked(item))
                                     .id(item.id)
+                                    .onAppear { model.loadMoreIfNeeded(after: index) }
                                     .overlay(DragClickArea(
                                         onClick: { flags in onPick(index, flags) },
                                         menu: { menuFor(item) },

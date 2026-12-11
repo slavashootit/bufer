@@ -1,3 +1,4 @@
+import BuferCore
 import AppKit
 import Carbon.HIToolbox
 import ServiceManagement
@@ -34,6 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             NSApp.terminate(nil)
             return
         }
+        Prefs.migrateRetention()
         applyRetention()
 
         let model = PanelModel(store: store)
@@ -111,6 +113,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         if Prefs.maxAgeDays > 0 {
             store.prune(olderThan: Date().addingTimeInterval(-Double(Prefs.maxAgeDays) * 86_400))
+        }
+        if Prefs.imageMaxDays > 0 {
+            store.pruneImages(olderThan: Date().addingTimeInterval(-Double(Prefs.imageMaxDays) * 86_400))
         }
     }
 
