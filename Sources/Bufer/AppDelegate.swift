@@ -619,6 +619,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case cmd == "undo": m.undoDelete()
         case cmd == "edit": panel.perform(.edit)
         case cmd == "newsnippet": panel.perform(.newSnippet)
+        case cmd == "makesnippet": panel.perform(.makeSnippet)
+        case cmd.hasPrefix("drafttext:"): m.draft?.text = String(cmd.dropFirst(10))
+        case cmd.hasPrefix("drafttitle:"): m.draft?.title = String(cmd.dropFirst(11))
+        case cmd == "savedraft": panel.perform(.saveEdit)
         case cmd.hasPrefix("snippet:"):
             let parts = cmd.dropFirst(8).split(separator: "|", maxSplits: 1).map(String.init)
             store.addSnippet(title: parts.first ?? "", text: parts.count > 1 ? parts[1] : "")
