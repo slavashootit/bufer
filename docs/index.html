@@ -4,36 +4,52 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bufer — буфер обміну для Mac</title>
-<meta name="description" content="Bufer пам'ятає все, що ти копіюєш, і віддає це назад за ⌘⇧V. Пошук по скриншотах, перетягування, вставка з форматуванням.">
+<meta name="description" content="Bufer пам'ятає все, що ти копіюєш, і віддає це назад за ⌘⇧V. Шаблони, «Вставити як», черга вставки, пошук по скриншотах. Безкоштовно, лише на твоєму Маці.">
+<meta name="theme-color" content="#f6f6f8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e0e11" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="img/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <style>
   :root {
     --bg: #f6f6f8;
     --surface: #ffffff;
-    --surface-2: #f0f0f4;
-    --text: #17171c;
-    --muted: #6b6b78;
-    --line: #e3e3ea;
-    --accent: #6d5dfc;
-    --accent-2: #b14cff;
-    --accent-soft: rgba(109, 93, 252, 0.14);
-    --ok: #1fa971;
-    --shadow: 0 30px 80px -30px rgba(40, 30, 120, 0.35);
+    --surface-2: #f1f0f3;
+    --text: #17161b;
+    --muted: #66636f;
+    --line: #e4e2e8;
+    /* Bufer raspberry: #f472b6 key, #db2777 deep (readable on light), #fbcfe8 light */
+    --accent: #db2777;
+    --accent-ink: #be185d;
+    --accent-soft: rgba(244, 114, 182, 0.18);
+    --btn-bg: #db2777;
+    --btn-text: #ffffff;
+    --grad-a: #be185d;
+    --grad-b: #db2777;
+    --ok: #1a9e68;
+    --shadow: 0 30px 80px -30px rgba(120, 20, 70, 0.30);
     --radius: 16px;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #0d0d12;
-      --surface: #17171f;
-      --surface-2: #1f1f29;
-      --text: #f2f2f6;
-      --muted: #9a9aab;
-      --line: #2a2a36;
-      --accent-soft: rgba(139, 125, 255, 0.18);
+      --bg: #0e0e11;
+      --surface: #18181c;
+      --surface-2: #212126;
+      --text: #f3f2f5;
+      --muted: #a09ca8;
+      --line: #2c2b31;
+      --accent: #f472b6;
+      --accent-ink: #f9a8d4;
+      --accent-soft: rgba(244, 114, 182, 0.22);
+      --btn-bg: #f472b6;
+      --btn-text: #2a0b1b;
+      --grad-a: #f472b6;
+      --grad-b: #fbcfe8;
       --shadow: 0 30px 90px -30px rgba(0, 0, 0, 0.8);
     }
   }
   * { box-sizing: border-box; }
   html { scroll-behavior: smooth; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } }
   body {
     margin: 0;
     background: var(--bg);
@@ -42,34 +58,36 @@
     -webkit-font-smoothing: antialiased;
   }
   a { color: inherit; }
+  a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible, [tabindex]:focus-visible {
+    outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px;
+  }
   .wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+  .skip { position: absolute; left: -999px; top: 8px; z-index: 20; background: var(--surface); padding: 8px 12px; border-radius: 8px; }
+  .skip:focus { left: 8px; }
 
   /* Header */
   header {
     position: sticky; top: 0; z-index: 10;
     backdrop-filter: saturate(180%) blur(16px);
-    background: color-mix(in srgb, var(--bg) 75%, transparent);
+    -webkit-backdrop-filter: saturate(180%) blur(16px);
+    background: color-mix(in srgb, var(--bg) 78%, transparent);
     border-bottom: 1px solid var(--line);
   }
   header .wrap { display: flex; align-items: center; gap: 24px; height: 56px; }
   .logo { display: flex; align-items: center; gap: 10px; font-weight: 700; text-decoration: none; }
-  .logo-mark {
-    width: 28px; height: 28px; border-radius: 8px;
-    background: linear-gradient(135deg, var(--accent), var(--accent-2));
-    display: grid; place-items: center; color: #fff; font-size: 15px;
-  }
+  .logo img { width: 30px; height: 30px; display: block; }
   nav { margin-left: auto; display: flex; gap: 20px; font-size: 14px; color: var(--muted); }
-  nav a { text-decoration: none; }
+  nav a { text-decoration: none; padding: 4px 0; }
   nav a:hover { color: var(--text); }
-  @media (max-width: 640px) { nav { display: none; } }
+  @media (max-width: 680px) { nav { display: none; } }
 
   /* Hero */
-  .hero { padding: 72px 0 40px; text-align: center; position: relative; overflow: hidden; }
+  .hero { padding: 64px 0 40px; text-align: center; position: relative; overflow: hidden; }
   .hero::before {
-    content: ""; position: absolute; inset: -40% -10% auto; height: 520px; z-index: -1;
-    background: radial-gradient(closest-side, var(--accent-soft), transparent 70%),
-                radial-gradient(closest-side at 70% 40%, rgba(177, 76, 255, 0.12), transparent 70%);
+    content: ""; position: absolute; inset: -45% -10% auto; height: 560px; z-index: -1;
+    background: radial-gradient(closest-side, var(--accent-soft), transparent 70%);
   }
+  .hero-icon { width: 104px; height: 104px; display: block; margin: 0 auto 18px; filter: drop-shadow(0 18px 30px rgba(219, 39, 119, 0.28)); }
   .badge {
     display: inline-flex; align-items: center; gap: 8px;
     padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px;
@@ -77,104 +95,145 @@
   }
   .badge .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
   h1 {
-    font-size: clamp(38px, 6.5vw, 68px); line-height: 1.04; letter-spacing: -0.03em;
-    margin: 22px auto 16px; max-width: 820px;
+    font-size: clamp(38px, 6.5vw, 66px); line-height: 1.04; letter-spacing: -0.03em;
+    margin: 20px auto 16px; max-width: 820px; text-wrap: balance;
   }
   .grad {
-    background: linear-gradient(90deg, var(--accent), var(--accent-2));
+    background: linear-gradient(90deg, var(--grad-a), var(--grad-b));
     -webkit-background-clip: text; background-clip: text; color: transparent;
   }
-  .lead { font-size: 19px; color: var(--muted); max-width: 620px; margin: 0 auto; }
+  .lead { font-size: 19px; color: var(--muted); max-width: 640px; margin: 0 auto; text-wrap: pretty; }
   kbd {
     font: 600 0.85em/1 -apple-system, BlinkMacSystemFont, sans-serif;
     padding: 3px 7px; border-radius: 6px; border: 1px solid var(--line);
-    border-bottom-width: 2px; background: var(--surface); color: var(--text);
+    border-bottom-width: 2px; background: var(--surface); color: var(--text); white-space: nowrap;
   }
 
-  .cta { display: flex; flex-direction: column; align-items: center; gap: 14px; margin-top: 34px; }
+  .cta { display: flex; flex-direction: column; align-items: center; gap: 14px; margin-top: 32px; }
   .btn {
     display: inline-flex; align-items: center; gap: 10px;
-    padding: 14px 26px; border-radius: 12px; font-weight: 600; font-size: 17px;
-    text-decoration: none; color: #fff;
-    background: linear-gradient(135deg, var(--accent), var(--accent-2));
-    box-shadow: 0 10px 30px -10px var(--accent);
+    padding: 14px 26px; border-radius: 12px; font-weight: 650; font-size: 17px;
+    text-decoration: none; color: var(--btn-text); background: var(--btn-bg);
+    box-shadow: 0 12px 30px -12px var(--accent);
     transition: transform .15s ease, box-shadow .15s ease;
   }
-  .btn:hover { transform: translateY(-1px); box-shadow: 0 14px 36px -10px var(--accent); }
+  .btn:hover { transform: translateY(-1px); box-shadow: 0 16px 36px -12px var(--accent); }
   .meta { font-size: 13px; color: var(--muted); }
 
   .term {
     width: min(720px, 100%); text-align: left;
-    background: #111117; color: #e7e7ef; border-radius: 12px; border: 1px solid #262632;
+    background: #111114; color: #e9e8ee; border-radius: 12px; border: 1px solid #28272e;
     font: 13.5px/1.5 ui-monospace, "SF Mono", Menlo, monospace;
-    display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 16px;
+    display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 16px;
   }
-  .term .prompt { color: #8b7dff; user-select: none; }
+  .term .prompt { color: #f472b6; user-select: none; }
   .term code { flex: 1; overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
   .term code::-webkit-scrollbar { display: none; }
   .copy {
-    flex: none; border: 1px solid #33334a; background: #1d1d28; color: #e7e7ef;
-    border-radius: 8px; padding: 7px 12px; font: 600 13px -apple-system, sans-serif; cursor: pointer;
+    flex: none; border: 1px solid #3a3942; background: #1f1e25; color: #e9e8ee;
+    border-radius: 8px; padding: 8px 12px; font: 600 13px -apple-system, sans-serif; cursor: pointer;
     transition: background .15s;
   }
-  .copy:hover { background: #2a2a3a; }
+  .copy:hover { background: #2c2b33; }
   .copy.done { background: var(--ok); border-color: var(--ok); color: #fff; }
   .or { font-size: 13px; color: var(--muted); }
 
+  /* What's new strip */
+  .new { padding: 10px 0 30px; }
+  .new-box {
+    width: min(860px, 100%); margin: 0 auto; background: var(--surface); border: 1px solid var(--line);
+    border-radius: var(--radius); padding: 18px 22px; display: grid; grid-template-columns: auto 1fr; gap: 6px 18px; align-items: start;
+  }
+  .new-tag { font-weight: 700; color: var(--accent-ink); white-space: nowrap; padding-top: 1px; }
+  .new-box ul { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px 8px; }
+  .new-box li { font-size: 14px; background: var(--surface-2); border-radius: 999px; padding: 4px 11px; }
+  .new-box .more { grid-column: 2; font-size: 13.5px; color: var(--muted); margin-top: 4px; }
+  @media (max-width: 560px) { .new-box { grid-template-columns: 1fr; } .new-box .more { grid-column: 1; } }
+
   /* Demo */
-  .demo-section { padding: 30px 0 70px; }
-  .demo-hint { text-align: center; color: var(--muted); font-size: 14px; margin-bottom: 18px; }
+  .demo-section { padding: 20px 0 70px; }
+  .demo-hint { text-align: center; color: var(--muted); font-size: 14px; margin: 0 auto 18px; max-width: 640px; }
   .panel {
-    width: min(760px, 100%); margin: 0 auto; height: 470px;
+    width: min(820px, 100%); margin: 0 auto; height: 500px;
     background: var(--surface); border: 1px solid var(--line); border-radius: 18px;
     box-shadow: var(--shadow); display: flex; overflow: hidden; position: relative;
   }
-  .panel:focus-within { outline: 2px solid var(--accent-soft); outline-offset: 4px; }
-  .side { width: 190px; border-right: 1px solid var(--line); padding: 10px 8px; overflow-y: auto; background: var(--surface-2); }
+  .side { width: 200px; border-right: 1px solid var(--line); background: var(--surface-2); display: flex; flex-direction: column; }
+  .side-scroll { flex: 1; overflow-y: auto; padding: 10px 8px; }
   .side h4 { font-size: 10.5px; letter-spacing: .06em; color: var(--muted); margin: 14px 8px 4px; }
   .scope {
     display: flex; align-items: center; gap: 8px; width: 100%;
     border: 0; background: none; color: inherit; font: inherit; font-size: 13.5px;
     padding: 6px 8px; border-radius: 7px; cursor: pointer; text-align: left;
   }
-  .scope .ic { width: 16px; text-align: center; }
+  .scope:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
+  .scope .ic { width: 16px; text-align: center; flex: none; }
   .scope .n { margin-left: auto; font-size: 12px; color: var(--muted); }
   .scope.on { background: var(--accent-soft); }
-  .main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
-  .search { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
-  .search input { flex: 1; border: 0; outline: 0; background: none; color: inherit; font: inherit; font-size: 15px; }
-  .list { flex: 1; overflow-y: auto; padding: 6px; }
+  .rec { border-top: 1px solid var(--line); padding: 10px 14px; display: flex; align-items: center; gap: 8px; font-size: 13px; }
+  .rec .led { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); flex: none; }
+  .rec.paused .led { background: var(--muted); }
+  .rec button { margin-left: auto; border: 0; background: none; color: var(--accent-ink); font: inherit; font-size: 13px; cursor: pointer; padding: 2px 4px; }
+  .main { flex: 1; display: flex; flex-direction: column; min-width: 0; overflow: hidden; container-type: inline-size; }
+  .search { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line); color: var(--muted); }
+  .search input { flex: 1; border: 0; outline: 0; background: none; color: var(--text); font: inherit; font-size: 15px; min-width: 0; }
+  .search input:focus-visible { outline: 0; }
+  .list { flex: 1; overflow-y: auto; padding: 6px; position: relative; }
   .row {
     display: flex; gap: 10px; padding: 9px 10px; border-radius: 9px; cursor: pointer;
     transition: background .1s;
   }
-  .row:hover { background: var(--surface-2); }
+  .row:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
   .row.sel { background: var(--accent-soft); }
   .app { width: 20px; height: 20px; border-radius: 5px; flex: none; display: grid; place-items: center; font-size: 11px; color: #fff; font-weight: 700; }
+  .app.star { background: none; color: var(--accent); font-size: 16px; }
   .body { flex: 1; min-width: 0; }
-  .txt { font-size: 13.5px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .txt { font-size: 13.5px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
   .title { font-weight: 600; font-size: 13.5px; }
-  .url { color: #3b82f6; font-size: 12.5px; }
+  .url { color: #3b82f6; font-size: 12.5px; overflow-wrap: anywhere; }
   .sub { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
   .swatch { display: inline-block; width: 28px; height: 16px; border-radius: 4px; vertical-align: -3px; margin-right: 8px; border: 1px solid var(--line); }
-  .thumb { width: 150px; height: 70px; border-radius: 6px; }
-  .key { font-size: 11px; color: var(--muted); flex: none; }
-  .foot { border-top: 1px solid var(--line); padding: 7px 12px; font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .thumb { width: 160px; height: 96px; border-radius: 6px; background: #fff; border: 1px solid var(--line); padding: 10px 12px; color: #1d1a22; font-size: 8.5px; line-height: 1.5; overflow: hidden; }
+  .thumb b { font-size: 11px; display: block; margin-bottom: 2px; }
+  .thumb i { font-style: normal; color: #db2777; float: right; }
+  .key { font-size: 11px; color: var(--muted); flex: none; text-align: right; }
+  .editor { width: 100%; min-height: 64px; resize: vertical; border: 1px solid var(--accent); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: 13.5px; padding: 8px; }
+  .bar { border-top: 1px solid var(--line); padding: 8px 10px; display: flex; align-items: center; gap: 6px; min-height: 46px; overflow: hidden; }
+  @container (max-width: 680px) { .bb.opt1 { display: none; } }
+  @container (max-width: 470px) { .bb.opt2 { display: none; } .bb .lbl { display: none; } }
+  .bar .sp { flex: 1; }
+  .bb {
+    border: 1px solid var(--line); background: var(--surface-2); color: var(--text); font: inherit; font-size: 12.5px;
+    padding: 5px 10px; border-radius: 7px; cursor: pointer; white-space: nowrap;
+  }
+  .bb:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
+  .bb.prime { background: var(--btn-bg); color: var(--btn-text); border-color: transparent; font-weight: 600; }
+  .bb.ghost { background: none; border-color: transparent; color: var(--accent-ink); }
+  .bar .hint { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .menu {
+    position: absolute; z-index: 3; background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+    box-shadow: 0 18px 40px -16px rgba(0,0,0,.45); padding: 5px; min-width: 240px;
+  }
+  .menu button { display: block; width: 100%; text-align: left; border: 0; background: none; color: var(--text); font: inherit; font-size: 13.5px; padding: 7px 10px; border-radius: 6px; cursor: pointer; }
+  .menu button:hover, .menu button:focus-visible { background: var(--accent-soft); outline: 0; }
   .empty { padding: 60px 0; text-align: center; color: var(--muted); font-size: 14px; }
   .toast {
-    position: absolute; left: 50%; bottom: 46px; transform: translate(-50%, 20px);
-    background: var(--text); color: var(--bg); padding: 9px 16px; border-radius: 10px;
-    font-size: 13.5px; opacity: 0; transition: all .25s ease; pointer-events: none; white-space: nowrap;
+    position: absolute; left: 50%; bottom: 58px; transform: translate(-50%, 20px);
+    background: var(--text); color: var(--bg); padding: 9px 14px; border-radius: 10px; max-width: calc(100% - 32px);
+    font-size: 13.5px; opacity: 0; transition: all .25s ease; pointer-events: none; display: flex; gap: 12px; align-items: center;
   }
-  .toast.show { opacity: 1; transform: translate(-50%, 0); }
-  @media (max-width: 640px) {
+  .toast span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+  .toast button { border: 0; background: none; color: var(--accent); font: 600 13px -apple-system, sans-serif; cursor: pointer; padding: 0; white-space: nowrap; }
+  @media (prefers-color-scheme: light) { .toast button { color: #f9a8d4; } }
+  @media (max-width: 680px) {
     .side { display: none; }
-    .panel { height: 430px; }
+    .panel { height: 470px; }
   }
 
   /* Sections */
-  section h2 { font-size: clamp(28px, 4vw, 40px); letter-spacing: -0.02em; margin: 0 0 10px; text-align: center; }
-  section .sublead { text-align: center; color: var(--muted); margin: 0 auto 36px; max-width: 560px; }
+  section h2 { font-size: clamp(28px, 4vw, 40px); letter-spacing: -0.02em; margin: 0 0 10px; text-align: center; text-wrap: balance; }
+  section .sublead { text-align: center; color: var(--muted); margin: 0 auto 36px; max-width: 580px; text-wrap: pretty; }
   .features { padding: 60px 0; }
   .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
   .card {
@@ -185,12 +244,24 @@
   .card .emoji { font-size: 24px; }
   .card h3 { margin: 10px 0 6px; font-size: 17px; }
   .card p { margin: 0; color: var(--muted); font-size: 14.5px; }
+  .card a { color: var(--accent-ink); }
+
+  .shot { padding: 20px 0 50px; }
+  .shot-grid { display: grid; grid-template-columns: 1.35fr 1fr; gap: 36px; align-items: center; }
+  .shot figure { margin: 0; }
+  .shot img { width: 100%; height: auto; display: block; border-radius: 14px; box-shadow: var(--shadow); border: 1px solid var(--line); }
+  .shot figcaption { font-size: 13px; color: var(--muted); margin-top: 10px; text-align: center; }
+  .shot h2 { text-align: left; }
+  .shot p { color: var(--muted); margin: 0 0 12px; }
+  .shot code { font: 600 14px ui-monospace, Menlo, monospace; color: var(--accent-ink); background: var(--accent-soft); padding: 1px 6px; border-radius: 5px; }
+  @media (max-width: 820px) { .shot-grid { grid-template-columns: 1fr; } .shot h2 { text-align: center; } }
 
   .keys { padding: 60px 0; }
-  .ktable { width: min(720px, 100%); margin: 0 auto; border-collapse: collapse; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
-  .ktable td { padding: 12px 18px; border-bottom: 1px solid var(--line); font-size: 15px; }
+  .ktable { width: min(720px, 100%); margin: 0 auto; border-collapse: separate; border-spacing: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+  .ktable td { padding: 12px 18px; border-bottom: 1px solid var(--line); font-size: 15px; vertical-align: top; }
   .ktable tr:last-child td { border-bottom: 0; }
   .ktable td:first-child { white-space: nowrap; width: 1%; }
+  @media (max-width: 560px) { .ktable td { padding: 10px 12px; font-size: 14px; } }
 
   .install { padding: 60px 0 80px; }
   .steps { display: grid; gap: 14px; width: min(720px, 100%); margin: 0 auto; counter-reset: s; }
@@ -198,22 +269,25 @@
   .step::before {
     counter-increment: s; content: counter(s);
     flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center;
-    background: var(--accent-soft); color: var(--accent); font-weight: 700;
+    background: var(--accent-soft); color: var(--accent-ink); font-weight: 700;
   }
   .step h3 { margin: 2px 0 4px; font-size: 16px; }
   .step p { margin: 0; color: var(--muted); font-size: 14.5px; }
   .step code { font: 13px ui-monospace, Menlo, monospace; background: var(--surface-2); padding: 2px 6px; border-radius: 5px; }
+  .note { width: min(720px, 100%); margin: 18px auto 0; color: var(--muted); font-size: 14.5px; text-align: center; }
 
   footer { border-top: 1px solid var(--line); padding: 28px 0; color: var(--muted); font-size: 14px; }
   footer .wrap { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 </style>
 </head>
 <body>
+<a class="skip" href="#main">Перейти до змісту</a>
 
 <header>
   <div class="wrap">
-    <a class="logo" href="#"><span class="logo-mark">⌘</span>Bufer</a>
-    <nav>
+    <a class="logo" href="#"><img src="img/icon.svg" alt="" width="30" height="30">Bufer</a>
+    <nav aria-label="Розділи">
       <a href="#demo">Демо</a>
       <a href="#features">Можливості</a>
       <a href="#keys">Клавіші</a>
@@ -223,43 +297,69 @@
   </div>
 </header>
 
-<main>
+<main id="main">
   <section class="hero">
     <div class="wrap">
+      <img class="hero-icon" src="img/icon.svg" alt="Іконка Bufer" width="104" height="104">
       <span class="badge"><span class="dot"></span><span id="version">Безкоштовно · macOS 14+</span></span>
       <h1>Усе, що ти скопіював, <span class="grad">під рукою</span></h1>
       <p class="lead">Bufer пам'ятає текст, посилання, картинки й файли і віддає їх назад за <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>V</kbd>. Клік вставляє, мишкою можна перетягнути, пошук знаходить навіть текст на скриншотах.</p>
 
       <div class="cta">
         <a class="btn" href="https://github.com/slavashootit/bufer/releases/latest/download/Bufer.dmg">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
           Скачати для Mac
         </a>
         <span class="meta" id="dl-meta">Apple Silicon і Intel · .dmg</span>
         <span class="or">або одною командою в Терміналі</span>
         <div class="term">
-          <span class="prompt">$</span>
+          <span class="prompt" aria-hidden="true">$</span>
           <code id="cmd">curl -fsSL https://raw.githubusercontent.com/slavashootit/bufer/main/install.sh | bash</code>
-          <button class="copy" data-copy="cmd">Скопіювати</button>
+          <button class="copy" data-copy="cmd" type="button">Скопіювати</button>
         </div>
       </div>
     </div>
   </section>
 
-  <section class="demo-section" id="demo">
+  <section class="new" aria-labelledby="new-h">
     <div class="wrap">
-      <p class="demo-hint">Спробуй прямо тут: шукай, клікай розділи, ходи стрілками ↑↓ і тисни ↩</p>
+      <div class="new-box">
+        <span class="new-tag" id="new-h">Нове в 0.6</span>
+        <ul>
+          <li>уся історія гортається</li>
+          <li>20 000 записів тексту</li>
+          <li>шаблони</li>
+          <li>«Вставити як»</li>
+          <li>змінити перед вставкою</li>
+          <li>черга ⌃⌘V</li>
+          <li>пауза запису</li>
+          <li>видалене повертається</li>
+          <li>картинки без підвисань</li>
+          <li>нова іконка</li>
+        </ul>
+        <span class="more">Уже маєш Bufer? Оновлення в меню значка: «Оновити до 0.6». <a href="https://github.com/slavashootit/bufer/releases/tag/v0.6">Що змінилось</a></span>
+      </div>
+    </div>
+  </section>
+
+  <section class="demo-section" id="demo" aria-labelledby="demo-h">
+    <div class="wrap">
+      <h2 class="sr" id="demo-h">Демо</h2>
+      <p class="demo-hint">Спробуй прямо тут: шукай, перемикай розділи, ходи стрілками ↑↓, тисни ↩. Кнопки внизу працюють так само, як у програмі.</p>
       <div class="panel" id="panel">
-        <aside class="side" id="side"></aside>
+        <aside class="side" aria-label="Розділи історії">
+          <div class="side-scroll" id="side"></div>
+          <div class="rec" id="rec"><span class="led"></span><span id="rec-text">Запис іде</span><button type="button" id="rec-btn">Пауза</button></div>
+        </aside>
         <div class="main">
           <div class="search">
-            <span>🔍</span>
-            <input id="q" placeholder="Пошук" autocomplete="off" spellcheck="false">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input id="q" placeholder="Пошук в історії" aria-label="Пошук в історії" autocomplete="off" spellcheck="false">
           </div>
-          <div class="list" id="list" tabindex="0"></div>
-          <div class="foot">клік або ↩ — вставити · ⌥↩ простим текстом · ⇧клік позначити · пробіл перегляд · ⇥ розділи</div>
+          <div class="list" id="list" tabindex="0" role="listbox" aria-label="Історія буфера"></div>
+          <div class="bar" id="bar"></div>
         </div>
-        <div class="toast" id="toast"></div>
+        <div class="toast" id="toast" role="status" aria-live="polite"><span id="toast-text"></span></div>
       </div>
     </div>
   </section>
@@ -271,16 +371,30 @@
       <div class="grid">
         <div class="card"><div class="emoji">⚡️</div><h3>Вставка одним кліком</h3><p>Обираєш запис, і він одразу стоїть там, де курсор. Без зайвого ⌘V.</p></div>
         <div class="card"><div class="emoji">🖱</div><h3>Тримай і тягни</h3><p>Затисни ⌘⇧V і перетягни текст, картинку чи файл у будь-яке поле. Можна кілька разом.</p></div>
-        <div class="card"><div class="emoji">🔎</div><h3>Пошук по скриншотах</h3><p>Bufer розпізнає текст на скопійованих картинках, тож пошук знаходить і їх.</p></div>
-        <div class="card"><div class="emoji">🗂</div><h3>Розкладає саме</h3><p>Бокова панель: закріплені, тексти, посилання, картинки, кольори й програми, з яких копіював.</p></div>
-        <div class="card"><div class="emoji">✍️</div><h3>З форматуванням чи без</h3><p>Вставляє так, як скопійовано, а з ⌥ простим текстом. ⌘⌥⇧V чистить формат без вікна.</p></div>
-        <div class="card"><div class="emoji">🔒</div><h3>Приватно</h3><p>Усе зберігається лише на твоєму Маці. Паролі з 1Password, Bitwarden і Keychain не записуються.</p></div>
-        <div class="card"><div class="emoji">🖼</div><h3>Знімки сіткою</h3><p>У розділі «Зображення» скриншоти стоять великими плитками по три в ряд. Потрібний видно одразу, стрілки ходять по сітці.</p></div>
-        <div class="card"><div class="emoji">📎</div><h3>Кілька знімків одним ⌘V</h3><p>Познач кілька картинок через ⇧-клік і натисни ↩: вставляться всі, у тому порядку, як ти їх копіював.</p></div>
-        <div class="card"><div class="emoji">🎯</div><h3>Не губить серії</h3><p>Робиш скриншоти один за одним, і в історії лишається кожен. Знімки з <a href="https://slavashootit.github.io/kadr/">Kadr</a> підписані його іменем, а не вікном, що було зверху.</p></div>
-        <div class="card"><div class="emoji">📋</div><h3>Останнє просто в меню</h3><p>П'ять останніх записів видно в меню іконки. Клік вставляє запис у програму, де ти працюєш.</p></div>
-        <div class="card"><div class="emoji">🎨</div><h3>Кольори й посилання</h3><p>Для #FF5500 показує зразок кольору, для посилань назву сторінки.</p></div>
-        <div class="card"><div class="emoji">⚙️</div><h3>Під себе</h3><p>Свої гарячі клавіші, ліміт і автоочищення історії, виключені програми, можна сховати іконку.</p></div>
+        <div class="card"><div class="emoji">⭐️</div><h3>Шаблони</h3><p>Тексти, які вставляєш щодня. <code>{дата}</code>, <code>{час}</code> і <code>{буфер}</code> підставляються в момент вставки.</p></div>
+        <div class="card"><div class="emoji">🪄</div><h3>«Вставити як»</h3><p>Без зайвих пробілів, одним рядком, великими чи малими літерами, посилання без міток стеження.</p></div>
+        <div class="card"><div class="emoji">✏️</div><h3>Змінити перед вставкою</h3><p>⌘E відкриває запис для правки. Виправив, вставив, а оригінал в історії лишився як був.</p></div>
+        <div class="card"><div class="emoji">🔢</div><h3>Черга</h3><p>Познач кілька записів і натисни «По черзі». Кожне ⌃⌘V вставляє наступний: зручно заповнювати форми.</p></div>
+        <div class="card"><div class="emoji">🔎</div><h3>Пошук по скриншотах</h3><p>Bufer розпізнає текст на скопійованих картинках, тож пошук знаходить і їх. Шукає за кількома словами одразу.</p></div>
+        <div class="card"><div class="emoji">📚</div><h3>Уся історія</h3><p>До 20 000 текстових записів, картинки тримає місяць (строк міняється). Гортаєш до самого початку, не лише останні 300.</p></div>
+        <div class="card"><div class="emoji">🖼</div><h3>Картинки без підвисань</h3><p>Мініатюри готуються у фоні, розділ «Картинки» відкривається миттєво. Знімки з <a href="https://slavashootit.github.io/kadr/">Kadr</a> не займають місце вдруге.</p></div>
+        <div class="card"><div class="emoji">⏸</div><h3>Пауза запису</h3><p>На 5 чи 15 хвилин, годину або доки не продовжиш. Значок у рядку меню тоді сірий.</p></div>
+        <div class="card"><div class="emoji">↩️</div><h3>Видалене повертається</h3><p>Стер не те: «Повернути» або ⌘Z. А закріплене не зникає з часом.</p></div>
+        <div class="card"><div class="emoji">🔒</div><h3>Приватно</h3><p>Усе лише на твоєму Маці. Паролі з 1Password, Bitwarden, Keychain і Passwords не записуються, будь-яку програму можна виключити.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="shot" aria-labelledby="shot-h">
+    <div class="wrap shot-grid">
+      <figure>
+        <img src="img/templates.webp" width="1200" height="882" loading="lazy" alt="Вікно Bufer: розділ «Шаблони» з двома шаблонами й кнопками «Вставити», «Вставити як», «Змінити», «Новий шаблон», «Видалити»">
+        <figcaption>Справжнє вікно Bufer 0.6, розділ «Шаблони»</figcaption>
+      </figure>
+      <div>
+        <h2 id="shot-h">Підписані кнопки замість здогадок</h2>
+        <p>Унизу вікна видно, що можна зробити з обраним записом: вставити, простим текстом, «Вставити як», змінити, закріпити, видалити. Клавіші нікуди не ділись, але пам'ятати їх більше не обов'язково.</p>
+        <p>Зліва розділи: закріплені, шаблони, типи записів і програми, з яких ти копіював. Унизу пауза запису й налаштування.</p>
       </div>
     </div>
   </section>
@@ -288,17 +402,21 @@
   <section class="keys" id="keys">
     <div class="wrap">
       <h2>Клавіші</h2>
-      <p class="sublead">Усе робиться з клавіатури, мишка за бажанням.</p>
+      <p class="sublead">Усе робиться з клавіатури, мишка за бажанням. Головні клавіші можна змінити в налаштуваннях.</p>
       <table class="ktable">
         <tr><td><kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>V</kbd></td><td>Натиснути: відкрити історію. Затиснути: тримати й перетягувати.</td></tr>
         <tr><td><kbd>⌘</kbd> <kbd>⌥</kbd> <kbd>⇧</kbd> <kbd>V</kbd></td><td>Вставити останнє простим текстом, без вікна</td></tr>
+        <tr><td><kbd>⌃</kbd> <kbd>⌘</kbd> <kbd>V</kbd></td><td>Наступний запис із черги (поки черга чекає)</td></tr>
         <tr><td><kbd>↩</kbd> або клік</td><td>Вставити</td></tr>
         <tr><td><kbd>⌥</kbd> <kbd>↩</kbd></td><td>Вставити простим текстом</td></tr>
-        <tr><td><kbd>⇧</kbd> клік</td><td>Позначити кілька; ↩ вставить усі, кожен з нового рядка</td></tr>
+        <tr><td><kbd>⇧</kbd> клік</td><td>Позначити кілька; ↩ вставить усі</td></tr>
         <tr><td><kbd>Space</kbd></td><td>Перегляд запису повністю</td></tr>
         <tr><td><kbd>⇥</kbd></td><td>Наступний розділ бокової панелі</td></tr>
         <tr><td><kbd>⌘</kbd> <kbd>1</kbd>…<kbd>9</kbd></td><td>Вставити 1–9-й запис</td></tr>
+        <tr><td><kbd>⌘</kbd> <kbd>E</kbd></td><td>Змінити перед вставкою</td></tr>
+        <tr><td><kbd>⌘</kbd> <kbd>N</kbd></td><td>Новий шаблон</td></tr>
         <tr><td><kbd>⌘</kbd> <kbd>P</kbd></td><td>Закріпити</td></tr>
+        <tr><td><kbd>⌘</kbd> <kbd>⌫</kbd> · <kbd>⌘</kbd> <kbd>Z</kbd></td><td>Видалити · повернути видалене</td></tr>
         <tr><td><kbd>⌘</kbd> <kbd>,</kbd></td><td>Налаштування</td></tr>
       </table>
     </div>
@@ -310,17 +428,18 @@
       <p class="sublead">Найшвидше: команда в Терміналі вище. Або вручну:</p>
       <div class="steps">
         <div class="step"><div><h3>Скачай і перетягни</h3><p>Відкрий <code>Bufer.dmg</code> і перетягни Bufer у теку Applications.</p></div></div>
-        <div class="step"><div><h3>Перший запуск</h3><p>Bufer не підписаний платним сертифікатом Apple, тож macOS попередить. Відкрий System Settings → Privacy &amp; Security і натисни <b>Open Anyway</b>. Лише один раз. Команда з Термінала цей крок пропускає.</p></div></div>
+        <div class="step"><div><h3>Перший запуск</h3><p>Bufer не підписаний платним сертифікатом Apple, тож macOS попередить. Відкрий System Settings → Privacy &amp; Security і натисни <b>Open Anyway</b>. Це лише один раз. Команда з Термінала цей крок пропускає.</p></div></div>
         <div class="step"><div><h3>Дозволь Accessibility</h3><p>Коли Bufer попросить, увімкни його в Privacy &amp; Security → Accessibility. Тоді клік по запису вставляє його одразу.</p></div></div>
         <div class="step"><div><h3>Тисни ⌘⇧V</h3><p>Скопіюй що завгодно й відкрий історію. Налаштування: ⌘, у вікні історії.</p></div></div>
       </div>
+      <p class="note">Нові версії Bufer ставить сам: коли вийде оновлення, у меню значка й у вікні історії з'явиться «Оновити до …».</p>
     </div>
   </section>
 </main>
 
 <footer>
   <div class="wrap">
-    <span>Bufer · відкритий код</span>
+    <span>Bufer · відкритий код · дані лишаються на твоєму Маці</span>
     <span><a href="https://github.com/slavashootit/bufer">GitHub</a> · <a href="https://github.com/slavashootit/bufer/releases">Усі версії</a></span>
   </div>
 </footer>
@@ -358,76 +477,99 @@
     })
     .catch(() => {});
 
-  // Interactive demo of the panel
+  // ---------- Interactive demo of the Bufer 0.6 window ----------
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const apps = {
     claude: { name: "Claude", color: "#d97757", letter: "C" },
     chrome: { name: "Chrome", color: "#4285f4", letter: "G" },
     telegram: { name: "Telegram", color: "#2aabee", letter: "T" },
-    figma: { name: "Figma", color: "#a259ff", letter: "F" },
+    kadr: { name: "Kadr", color: "#3b82f6", letter: "K" },
+    preview: { name: "Preview", color: "#8e7cf0", letter: "P" },
     finder: { name: "Finder", color: "#1e90ff", letter: "F" },
-    shot: { name: "Screenshot", color: "#7a7a8c", letter: "S" },
   };
-  const items = [
-    { type: "text", app: "claude", text: "cinematic slow push-in, golden hour backlight, shallow depth of field, 35mm film grain", time: "щойно", pinned: true },
-    { type: "link", app: "chrome", text: "https://higgsfield.ai/motion", title: "Higgsfield — Motion presets", time: "2 хв" },
-    { type: "color", app: "figma", text: "#6D5DFC", time: "5 хв" },
-    { type: "image", app: "shot", text: "Скриншот: кошторис зйомки, 3 дні, 2 локації", time: "12 хв", ocr: "кошторис зйомки локації" },
-    { type: "text", app: "telegram", text: "Привіт! Скидаю бриф на ролик: 15 секунд, вертикаль, вихід у п'ятницю.", time: "20 хв" },
-    { type: "file", app: "finder", text: "final_cut_v3.mp4", time: "1 год" },
-    { type: "text", app: "claude", text: "energetic electronic phonk-house, 128 BPM, punchy four-on-the-floor kick", time: "1 год", pinned: true },
-    { type: "color", app: "figma", text: "#FF5500", time: "2 год" },
-    { type: "link", app: "chrome", text: "https://github.com/slavashootit/bufer", title: "Bufer — буфер обміну для Mac", time: "3 год" },
+  let items = [
+    { id: 1, type: "text", app: "claude", text: "cinematic slow push-in, golden hour backlight, shallow depth of field, 35mm film grain", time: "щойно", pinned: true },
+    { id: 2, type: "link", app: "chrome", text: "https://higgsfield.ai/motion?utm_source=newsletter&utm_medium=email", title: "Higgsfield — Motion presets", time: "2 хв" },
+    { id: 3, type: "color", app: "preview", text: "#F472B6", time: "5 хв" },
+    { id: 4, type: "image", app: "kadr", text: "Кошторис зйомки", time: "12 хв", ocr: "кошторис зйомки 3 дні 2 локації оператор світло монтаж" },
+    { id: 5, type: "text", app: "telegram", text: "Привіт!   Скидаю бриф на ролик:\n15 секунд, вертикаль,\nвихід у п'ятницю.", time: "20 хв" },
+    { id: 6, type: "file", app: "finder", text: "final_cut_v3.mp4", time: "1 год" },
+    { id: 7, type: "text", app: "claude", text: "energetic electronic phonk-house, 128 BPM, punchy four-on-the-floor kick", time: "1 год", pinned: true },
+    { id: 8, type: "color", app: "preview", text: "#DB2777", time: "2 год" },
+    { id: 9, type: "link", app: "chrome", text: "https://github.com/slavashootit/bufer", title: "Bufer — буфер обміну для Mac", time: "3 год" },
+    { id: 10, type: "snippet", title: "Звіт за день", text: "Звіт {дата}, {час}: {буфер}" },
+    { id: 11, type: "snippet", title: "Підпис у лист", text: "Дякую! Гарного дня.\n{дата}" },
   ];
-  const types = { text: ["Текст", "≡"], link: ["Посилання", "🔗"], image: ["Зображення", "🖼"], file: ["Файли", "📄"], color: ["Кольори", "🎨"] };
+  const types = { text: ["Текст", "≡"], link: ["Посилання", "🔗"], image: ["Картинки", "🖼"], file: ["Файли", "📄"], color: ["Кольори", "🎨"] };
+  const transforms = [
+    ["Без зайвих пробілів", t => t.replace(/[ \t]+/g, " ").replace(/ *\n */g, "\n").trim()],
+    ["Одним рядком", t => t.split(/\n+/).map(s => s.trim()).filter(Boolean).join(" ")],
+    ["ВЕЛИКИМИ ЛІТЕРАМИ", t => t.toLocaleUpperCase("uk")],
+    ["малими літерами", t => t.toLocaleLowerCase("uk")],
+    ["З Великої Кожне Слово", t => t.toLocaleLowerCase("uk").replace(/(^|\s)(\S)/g, (m, a, b) => a + b.toLocaleUpperCase("uk"))],
+    ["Посилання без міток стеження", t => t.replace(/([?&])(utm_[^=&]+|fbclid|gclid)=[^&]*/g, "$1").replace(/[?&]+$/, "").replace(/\?&/, "?")],
+  ];
 
-  let scope = "all", query = "", sel = 0, visible = [];
+  let scope = "all", query = "", sel = 0, visible = [], editing = null, paused = false, lastDeleted = null;
   const side = document.getElementById("side");
   const list = document.getElementById("list");
+  const bar = document.getElementById("bar");
   const q = document.getElementById("q");
   const toast = document.getElementById("toast");
+  const toastText = document.getElementById("toast-text");
+  const panel = document.getElementById("panel");
 
+  const isHistory = it => it.type !== "snippet";
   function matches(it) {
+    if (scope === "snippets") { if (it.type !== "snippet") return false; }
+    else if (!isHistory(it)) return false;
     if (scope === "pinned" && !it.pinned) return false;
     if (scope.startsWith("type:") && it.type !== scope.slice(5)) return false;
     if (scope.startsWith("app:") && it.app !== scope.slice(4)) return false;
-    const hay = [it.text, it.title, it.ocr, apps[it.app].name].join(" ").toLowerCase();
+    const hay = [it.text, it.title, it.ocr, it.app && apps[it.app].name].join(" ").toLowerCase();
     return query.toLowerCase().split(/\s+/).filter(Boolean).every(w => hay.includes(w));
   }
 
   function scopeButton(id, icon, label, count) {
-    return `<button class="scope ${scope === id ? "on" : ""}" data-scope="${id}"><span class="ic">${icon}</span>${label}${count != null ? `<span class="n">${count}</span>` : ""}</button>`;
+    return `<button type="button" class="scope ${scope === id ? "on" : ""}" data-scope="${id}" aria-pressed="${scope === id}"><span class="ic" aria-hidden="true">${icon}</span>${label}${count != null ? `<span class="n">${count}</span>` : ""}</button>`;
   }
 
   function renderSide() {
-    let html = scopeButton("all", "🗃", "Усе") + scopeButton("pinned", "📌", "Закріплені", items.filter(i => i.pinned).length);
+    const hist = items.filter(isHistory);
+    let html = scopeButton("all", "🗃", "Усе")
+      + scopeButton("pinned", "📌", "Закріплені", hist.filter(i => i.pinned).length)
+      + scopeButton("snippets", "☆", "Шаблони", items.filter(i => i.type === "snippet").length);
     html += "<h4>ТИПИ</h4>";
     for (const [t, [label, icon]] of Object.entries(types)) {
-      const n = items.filter(i => i.type === t).length;
+      const n = hist.filter(i => i.type === t).length;
       if (n) html += scopeButton("type:" + t, icon, label, n);
     }
     html += "<h4>ПРОГРАМИ</h4>";
     for (const [id, a] of Object.entries(apps)) {
-      const n = items.filter(i => i.app === id).length;
+      const n = hist.filter(i => i.app === id).length;
       if (n) html += scopeButton("app:" + id, `<span class="app" style="background:${a.color};width:16px;height:16px;font-size:9px">${a.letter}</span>`, a.name, n);
     }
     side.innerHTML = html;
   }
 
   function rowContent(it) {
+    if (editing === it.id) return `<textarea class="editor" id="editor" aria-label="Змінити перед вставкою">${esc(it.text)}</textarea>`;
     switch (it.type) {
-      case "link": return `<div class="title">${it.title}</div><div class="url">${it.text}</div>`;
+      case "link": return `<div class="title">${esc(it.title)}</div><div class="url">${esc(it.text)}</div>`;
       case "color": return `<div class="txt"><span class="swatch" style="background:${it.text}"></span><code>${it.text}</code></div>`;
-      case "image": return `<div class="thumb" style="background:linear-gradient(135deg,#2b2b3a,#6d5dfc 60%,#b14cff)"></div>`;
-      case "file": return `<div class="txt">📄 ${it.text}</div>`;
-      default: return `<div class="txt">${it.text}</div>`;
+      case "image": return `<div class="thumb" aria-label="Скриншот: кошторис зйомки"><b>Кошторис зйомки</b>Оператор + камера<i>3 дні</i><br>Світло, 2 комплекти<i>3 дні</i><br>Локація: склад<i>1 день</i><br>Монтаж і колір<i>5 днів</i></div>`;
+      case "file": return `<div class="txt">📄 ${esc(it.text)}</div>`;
+      case "snippet": return `<div class="title">${esc(it.title)}</div><div class="txt">${esc(it.text)}</div>`;
+      default: return `<div class="txt">${esc(it.text)}</div>`;
     }
   }
 
   function subline(it) {
+    if (it.type === "snippet") return "Шаблон · з підстановками";
     const parts = [apps[it.app].name];
     if (it.type === "text") parts.push(it.text.length + " симв.");
     if (it.type === "link") parts.push(new URL(it.text).host);
-    if (it.type === "image") parts.push("2880×1800", "є текст");
+    if (it.type === "image") parts.push("1440×900", "є текст");
     parts.push(it.time);
     return parts.join(" · ");
   }
@@ -436,52 +578,191 @@
     visible = items.filter(matches);
     if (sel >= visible.length) sel = Math.max(0, visible.length - 1);
     if (!visible.length) {
-      list.innerHTML = `<div class="empty">Нічого не знайдено</div>`;
-      return;
+      list.innerHTML = `<div class="empty">${scope === "snippets" ? "Шаблонів ще нема" : "Нічого не знайдено"}</div>`;
+    } else {
+      list.innerHTML = visible.map((it, i) => `
+        <div class="row ${i === sel ? "sel" : ""}" data-i="${i}" role="option" aria-selected="${i === sel}">
+          ${it.type === "snippet" ? `<span class="app star" aria-hidden="true">★</span>` : `<span class="app" style="background:${apps[it.app].color}" aria-hidden="true">${apps[it.app].letter}</span>`}
+          <div class="body">${rowContent(it)}<div class="sub">${subline(it)}</div></div>
+          <span class="key">${it.pinned ? "📌<br>" : ""}${i < 9 ? "⌘" + (i + 1) : ""}</span>
+        </div>`).join("");
+      const el = list.querySelector(".row.sel");
+      // Scroll only the list, never the page or the panel.
+      if (el) {
+        if (el.offsetTop < list.scrollTop) list.scrollTop = el.offsetTop - 6;
+        else if (el.offsetTop + el.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = el.offsetTop + el.offsetHeight - list.clientHeight + 6;
+      }
     }
-    list.innerHTML = visible.map((it, i) => `
-      <div class="row ${i === sel ? "sel" : ""}" data-i="${i}">
-        <span class="app" style="background:${apps[it.app].color}">${apps[it.app].letter}</span>
-        <div class="body">${rowContent(it)}<div class="sub">${subline(it)}</div></div>
-        <span class="key">${it.pinned ? "📌 " : ""}${i < 9 ? "⌘" + (i + 1) : ""}</span>
-      </div>`).join("");
-    const el = list.querySelector(".row.sel");
-    if (el) el.scrollIntoView({ block: "nearest" });
+    renderBar();
   }
 
+  function renderBar() {
+    const it = visible[sel];
+    let html = "";
+    if (editing && it && editing === it.id) {
+      html = `<button type="button" class="bb prime" data-act="paste-edit">Вставити ↩</button><span class="sp"></span><button type="button" class="bb" data-act="cancel-edit">Скасувати</button>`;
+    } else if (it) {
+      html += `<button type="button" class="bb prime" data-act="paste">Вставити ↩</button>`;
+      if (it.type === "text" || it.type === "link" || it.type === "snippet") {
+        if (it.type !== "snippet") html += `<button type="button" class="bb ghost opt1" data-act="plain">Простим текстом</button>`;
+        html += `<button type="button" class="bb ghost" data-act="as" aria-haspopup="menu">🪄 Вставити як ▾</button>`;
+        html += `<button type="button" class="bb opt2" data-act="edit">✎ Змінити</button>`;
+      }
+      html += `<span class="sp"></span>`;
+      if (it.type === "snippet") html += `<button type="button" class="bb opt2" data-act="new">＋ Новий шаблон</button>`;
+      else html += `<button type="button" class="bb" data-act="pin" title="⌘P">${it.pinned ? "Відкріпити" : `📌<span class="lbl"> Закріпити</span>`}</button>`;
+      html += `<button type="button" class="bb" data-act="delete" title="⌘⌫" aria-label="Видалити">🗑<span class="lbl"> Видалити</span></button>`;
+    } else {
+      html = `<span class="hint">⇧клік — позначити кілька · пробіл — перегляд · ⇥ — розділи</span>`;
+    }
+    bar.innerHTML = html;
+  }
+
+  function show(msg, action) {
+    toastText.textContent = msg;
+    toast.querySelector("button")?.remove();
+    if (action) {
+      const b = document.createElement("button");
+      b.type = "button"; b.textContent = action.title;
+      b.addEventListener("click", () => { action.run(); toast.classList.remove("show"); });
+      toast.appendChild(b);
+    }
+    toast.classList.add("show");
+    clearTimeout(show.t);
+    show.t = setTimeout(() => toast.classList.remove("show"), action ? 4000 : 1800);
+  }
+
+  function fill(text) {
+    const d = new Date();
+    const clip = items.find(i => i.type === "text");
+    return text.replace(/\{дата\}/g, d.toLocaleDateString("uk-UA"))
+      .replace(/\{час\}/g, d.toLocaleTimeString("uk-UA", { hour: "2-digit", minute: "2-digit" }))
+      .replace(/\{буфер\}/g, clip ? clip.text.slice(0, 40) + "…" : "");
+  }
+
+  const what = { text: "Текст", link: "Посилання", color: "Колір", image: "Картинку", file: "Файл", snippet: "Шаблон" };
   function paste(i, plain) {
     const it = visible[i];
     if (!it) return;
-    const what = { text: "Текст", link: "Посилання", color: "Колір", image: "Зображення", file: "Файл" }[it.type];
-    toast.textContent = `${what} вставлено${plain ? " простим текстом" : ""} ✓`;
-    toast.classList.add("show");
-    clearTimeout(paste.t);
-    paste.t = setTimeout(() => toast.classList.remove("show"), 1500);
+    if (it.type === "snippet") return show(`Вставлено: ${fill(it.text).replace(/\n/g, " ")}`);
+    show(`${what[it.type]} вставлено${plain ? " простим текстом" : ""} ✓`);
   }
+
+  function closeMenu() { panel.querySelector(".menu")?.remove(); }
+  function openAsMenu(btn) {
+    closeMenu();
+    const it = visible[sel];
+    const m = document.createElement("div");
+    m.className = "menu"; m.setAttribute("role", "menu");
+    m.innerHTML = transforms.map(([t], k) => `<button type="button" role="menuitem" data-k="${k}">${t}</button>`).join("");
+    panel.appendChild(m);
+    const pr = panel.getBoundingClientRect(), br = btn.getBoundingClientRect();
+    m.style.left = Math.min(br.left - pr.left, pr.width - 250) + "px";
+    m.style.bottom = (pr.bottom - br.top + 6) + "px";
+    m.querySelector("button").focus();
+    m.addEventListener("click", e => {
+      const b = e.target.closest("button"); if (!b) return;
+      const [title, fn] = transforms[+b.dataset.k];
+      const src = it.type === "snippet" ? fill(it.text) : it.text;
+      closeMenu();
+      show(`Вставлено: ${fn(src).replace(/\n/g, "⏎")}`);
+      list.focus();
+    });
+    m.addEventListener("keydown", e => {
+      const bs = [...m.querySelectorAll("button")], k = bs.indexOf(document.activeElement);
+      if (e.key === "ArrowDown") { bs[(k + 1) % bs.length].focus(); e.preventDefault(); }
+      else if (e.key === "ArrowUp") { bs[(k - 1 + bs.length) % bs.length].focus(); e.preventDefault(); }
+      else if (e.key === "Escape") { closeMenu(); btn.focus(); e.stopPropagation(); }
+    });
+  }
+
+  function startEdit() {
+    const it = visible[sel]; if (!it) return;
+    editing = it.id; renderList();
+    const ed = document.getElementById("editor"); ed.focus(); ed.setSelectionRange(ed.value.length, ed.value.length);
+  }
+  function finishEdit(doPaste) {
+    const ed = document.getElementById("editor");
+    const val = ed ? ed.value : "";
+    editing = null; renderList(); list.focus();
+    if (doPaste) show(`Вставлено змінене: ${val.replace(/\n/g, " ").slice(0, 60)} · в історії лишився оригінал`);
+  }
+
+  function remove() {
+    const it = visible[sel]; if (!it) return;
+    const idx = items.indexOf(it);
+    items.splice(idx, 1); lastDeleted = { it, idx };
+    renderSide(); renderList();
+    show(`${what[it.type]} видалено`, { title: "Повернути ⌘Z", run: undo });
+  }
+  function undo() {
+    if (!lastDeleted) return;
+    items.splice(lastDeleted.idx, 0, lastDeleted.it); lastDeleted = null;
+    renderSide(); renderList(); show("Повернуто ✓");
+  }
+
+  bar.addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    const it = visible[sel];
+    switch (b.dataset.act) {
+      case "paste": paste(sel, false); break;
+      case "plain": paste(sel, true); break;
+      case "as": openAsMenu(b); break;
+      case "edit": startEdit(); break;
+      case "paste-edit": finishEdit(true); break;
+      case "cancel-edit": finishEdit(false); break;
+      case "pin": it.pinned = !it.pinned; renderSide(); renderList(); show(it.pinned ? "Закріплено: не видалиться з часом" : "Відкріплено"); break;
+      case "delete": remove(); break;
+      case "new": show("У програмі тут відкриється новий шаблон (⌘N)"); break;
+    }
+  });
 
   side.addEventListener("click", e => {
     const b = e.target.closest(".scope");
     if (!b) return;
-    scope = b.dataset.scope; sel = 0;
+    scope = b.dataset.scope; sel = 0; editing = null;
+    q.placeholder = scope === "snippets" ? "Пошук у шаблонах" : "Пошук в історії";
     renderSide(); renderList();
   });
   list.addEventListener("click", e => {
+    if (e.target.closest(".editor")) return;
     const r = e.target.closest(".row");
     if (!r) return;
-    sel = +r.dataset.i;
+    sel = +r.dataset.i; editing = null;
     renderList();
     paste(sel, e.altKey);
   });
-  q.addEventListener("input", () => { query = q.value; sel = 0; renderList(); });
+  q.addEventListener("input", () => { query = q.value; sel = 0; editing = null; renderList(); });
 
-  document.getElementById("panel").addEventListener("keydown", e => {
+  document.getElementById("rec-btn").addEventListener("click", () => {
+    paused = !paused;
+    document.getElementById("rec").classList.toggle("paused", paused);
+    document.getElementById("rec-text").textContent = paused ? "Пауза, 15 хв" : "Запис іде";
+    document.getElementById("rec-btn").textContent = paused ? "Продовжити" : "Пауза";
+    show(paused ? "Нове копіювання не записується 15 хвилин" : "Запис продовжено");
+  });
+
+  document.addEventListener("click", e => { if (!e.target.closest(".menu") && !e.target.closest("[data-act=as]")) closeMenu(); });
+
+  panel.addEventListener("keydown", e => {
+    if (e.target.closest(".menu")) return;
+    if (editing) {
+      if (e.key === "Escape") { finishEdit(false); e.preventDefault(); }
+      else if (e.key === "Enter" && !e.shiftKey) { finishEdit(true); e.preventDefault(); }
+      return;
+    }
+    const inSearch = e.target === q;
     if (e.key === "ArrowDown") { sel = Math.min(sel + 1, visible.length - 1); renderList(); e.preventDefault(); }
     else if (e.key === "ArrowUp") { sel = Math.max(sel - 1, 0); renderList(); e.preventDefault(); }
-    else if (e.key === "Enter") { paste(sel, e.altKey); e.preventDefault(); }
-    else if (e.key === "Tab") {
+    else if (e.key === "Enter" && (inSearch || e.target === list)) { paste(sel, e.altKey); e.preventDefault(); }
+    else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "e") { startEdit(); e.preventDefault(); }
+    else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z" && !inSearch && lastDeleted) { undo(); e.preventDefault(); }
+    else if ((e.metaKey || e.ctrlKey) && e.key === "Backspace" && !inSearch) { remove(); e.preventDefault(); }
+    else if (e.key === "Tab" && (inSearch || e.target === list)) {
       const ids = [...side.querySelectorAll(".scope")].map(b => b.dataset.scope);
       const i = ids.indexOf(scope);
       scope = ids[(i + (e.shiftKey ? -1 : 1) + ids.length) % ids.length]; sel = 0;
+      q.placeholder = scope === "snippets" ? "Пошук у шаблонах" : "Пошук в історії";
       renderSide(); renderList(); e.preventDefault();
     }
   });

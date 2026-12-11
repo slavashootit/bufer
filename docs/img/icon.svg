@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 200 200">
+  <!-- Family style (Голос, Шепіт, Розмова, Kadr): graphite tile, soft glow and glyph in the app's colour.
+       Bufer: raspberry #f472b6 · light #fbcfe8 · deep #db2777. Render: rsvg-convert -w 1024 -h 1024 -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#262a30"/><stop offset="1" stop-color="#0c0d0f"/></linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.42" r="0.6"><stop offset="0" stop-color="#f472b6" stop-opacity="0.34"/><stop offset="1" stop-color="#f472b6" stop-opacity="0"/></radialGradient>
+    <linearGradient id="fg" gradientUnits="userSpaceOnUse" x1="60" y1="50" x2="140" y2="165"><stop offset="0" stop-color="#fbcfe8"/><stop offset="1" stop-color="#db2777"/></linearGradient>
+  </defs>
+  <rect x="8" y="8" width="184" height="184" rx="44" fill="url(#bg)"/>
+  <rect x="8" y="8" width="184" height="184" rx="44" fill="url(#glow)"/>
+  <rect x="8.75" y="8.75" width="182.5" height="182.5" rx="43.25" fill="none" stroke="#ffffff" stroke-opacity="0.09" stroke-width="1.5"/>
+  <!-- earlier copies behind: the history -->
+  <rect x="76" y="58" width="76" height="98" rx="14" fill="#f472b6" fill-opacity="0.22"/>
+  <rect x="67" y="51" width="76" height="98" rx="14" fill="#f472b6" fill-opacity="0.38"/>
+  <!-- the clipboard -->
+  <rect x="52" y="46" width="82" height="110" rx="16" fill="url(#fg)"/>
+  <rect x="73" y="36" width="40" height="22" rx="9" fill="#2a0b1b"/>
+  <rect x="79" y="42" width="28" height="10" rx="5" fill="#fbcfe8"/>
+  <path d="M68 84h50M68 102h50M68 120h32" stroke="#2a0b1b" stroke-opacity="0.5" stroke-width="7" stroke-linecap="round"/>
+</svg>
