@@ -9,6 +9,27 @@ final class Panel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
+/// Everything the panel's buttons, menus and keys can ask for.
+enum PanelAction {
+    case paste(plain: Bool)
+    case pasteAs(TextTransform)
+    case copy
+    case edit
+    case togglePin
+    case delete
+    case makeSnippet
+    case newSnippet
+    case startQueue
+    case clearMarks
+    case saveEdit
+    case pasteEdit
+    case cancelEdit
+    case pause(minutes: Int?)
+    case resume
+    case cancelQueue
+    case settings
+}
+
 @MainActor
 final class PanelModel: ObservableObject {
     @Published var query = "" {
@@ -28,7 +49,27 @@ final class PanelModel: ObservableObject {
     @Published private(set) var apps: [AppGroup] = []
     @Published private(set) var counts: [ClipCategory: Int] = [:]
     @Published private(set) var pinnedCount = 0
-    /// A short message over the footer, optionally with an action such as «Повернути».
+    @Published private(set) var snippetCount = 0
+
+    /// Recording state, kept in step by AppDelegate.
+    @Published var isPaused = false
+    @Published var pausedUntil: Date?
+    /// Paste queue: what is left and how many there were.
+    @Published var queueLeft = 0
+    @Published var queueTotal = 0
+    @Published var queueShortcut = ""
+
+    /// Text being changed before it is pasted, or a template being written.
+    struct Draft {
+        var title: String
+        var text: String
+        /// The template being edited; nil for a new template or a one-off change.
+        var snippetID: Int64?
+        var isSnippet: Bool
+    }
+    @Published var draft: Draft?
+
+    /// A short message over the action bar, optionally with an action such as «Повернути».
     struct Notice: Identifiable {
         let id = UUID()
         let text: String
@@ -57,7 +98,7 @@ final class PanelModel: ObservableObject {
         self.store = store
     }
 
-    /// The image section shows a grid; everything else is a one-column list.
+    /// The pictures section shows a grid; everything else is a one-column list.
     var gridColumns: Int { scope == .category(.image) ? 3 : 1 }
 
     var selected: ClipItem? {
@@ -66,7 +107,7 @@ final class PanelModel: ObservableObject {
 
     var searchPlaceholder: String {
         switch scope {
-        case .all: return "Пошук"
+        case .all: return "Пошук в історії"
         case .pinned: return "Пошук у закріплених"
         case .snippets: return "Пошук у шаблонах"
         case .category(let category): return "Пошук: \(category.title.lowercased())"
@@ -79,7 +120,7 @@ final class PanelModel: ObservableObject {
         let categories = ClipCategory.allCases
             .filter { (counts[$0] ?? 0) > 0 }
             .map { ClipScope.category($0) }
-        return [ClipScope.all, ClipScope.pinned] + categories + apps.map { ClipScope.app($0.id) }
+        return [ClipScope.all, ClipScope.pinned, ClipScope.snippets] + categories + apps.map { ClipScope.app($0.id) }
     }
 
     private static let pageSize = 300
@@ -92,13 +133,16 @@ final class PanelModel: ObservableObject {
         items = store.fetch(query: query, scope: scope, limit: wanted)
         hasMore = items.count == wanted
         reloadSidebar()
-        if selection >= items.count { selection = max(0, items.count - 1) }
-        if items.isEmpty { previewing = false }
+        clampSelection()
     }
 
     func reloadItems() {
         items = store.fetch(query: query, scope: scope, limit: Self.pageSize)
         hasMore = items.count == Self.pageSize
+        clampSelection()
+    }
+
+    private func clampSelection() {
         if selection >= items.count { selection = max(0, items.count - 1) }
         if items.isEmpty { previewing = false }
     }
@@ -107,6 +151,7 @@ final class PanelModel: ObservableObject {
         apps = store.apps()
         counts = store.categoryCounts()
         pinnedCount = store.pinnedCount()
+        snippetCount = store.snippetCount()
     }
 
     /// Next page when the list is scrolled to its end.
@@ -125,6 +170,7 @@ final class PanelModel: ObservableObject {
         selection = 0
         marked = []
         previewing = false
+        draft = nil
         reload()
         focusToken += 1
     }
@@ -168,7 +214,8 @@ final class PanelModel: ObservableObject {
         removed = store.takeOut(item.id)
         marked.removeAll { $0.id == item.id }
         reload()
-        show(Notice(text: "Запис видалено", actionTitle: "Повернути ⌘Z") { [weak self] in self?.undoDelete() })
+        let what = item.isSnippet ? "Шаблон видалено" : "Запис видалено"
+        show(Notice(text: what, actionTitle: "Повернути ⌘Z") { [weak self] in self?.undoDelete() })
     }
 
     func undoDelete() {
@@ -196,12 +243,19 @@ final class PanelController: NSObject, NSWindowDelegate {
     private var keyMonitor: Any?
     /// ⌘, inside the panel.
     var onOpenSettings: () -> Void = {}
+    /// Recording pause and the paste queue live in AppDelegate.
+    var onPause: (Int?) -> Void = { _ in }
+    var onResume: () -> Void = {}
+    var onStartQueue: ([ClipItem]) -> Void = { _ in }
+    var onCancelQueue: () -> Void = {}
+
+    static let size = NSSize(width: 800, height: 560)
 
     init(model: PanelModel, onPaste: @escaping (PasteRequest) -> Void) {
         self.model = model
         self.onPaste = onPaste
         panel = Panel(
-            contentRect: NSRect(x: 0, y: 0, width: 720, height: 540),
+            contentRect: NSRect(origin: .zero, size: Self.size),
             styleMask: [.nonactivatingPanel, .titled, .fullSizeContentView],
             backing: .buffered,
             defer: false
@@ -227,11 +281,9 @@ final class PanelController: NSObject, NSWindowDelegate {
             onPick: { [weak self] index, flags in self?.handleClick(at: index, flags: flags) },
             menuFor: { [weak self] item in self?.contextMenu(for: item) ?? NSMenu() },
             dragItems: { [weak self] item in self?.dragItems(for: item) ?? [item] },
-            onSettings: { [weak self] in
-                self?.hide()
-                self?.onOpenSettings()
-            }
+            perform: { [weak self] action in self?.perform(action) }
         ))
+        panel.setContentSize(Self.size)
 
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             let handled = MainActor.assumeIsolated { self?.handleKey(event) ?? false }
@@ -280,6 +332,7 @@ final class PanelController: NSObject, NSWindowDelegate {
         dragWaitTimer = nil
         panel.orderOut(nil)
         model.forgetRemoved()
+        model.draft = nil
         // Return focus to the app you came from (no-op if you already clicked elsewhere).
         if NSApp.isActive { NSApp.hide(nil) }
     }
@@ -315,17 +368,115 @@ final class PanelController: NSObject, NSWindowDelegate {
         Prefs.plainTextByDefault != flags.contains(.option)
     }
 
-    private func paste(_ items: [ClipItem], plain: Bool, pasteAfter: Bool = true) {
+    private func paste(_ items: [ClipItem], plain: Bool, pasteAfter: Bool = true, text: String? = nil) {
         guard !items.isEmpty else { return }
         model.marked = []
         hide()
-        onPaste(PasteRequest(items: items, plain: plain, pasteAfter: pasteAfter))
+        onPaste(PasteRequest(items: items, plain: plain, pasteAfter: pasteAfter, textOverride: text))
     }
 
     /// Marked items if any, otherwise the selected one.
     private var chosenItems: [ClipItem] {
         if !model.marked.isEmpty { return model.marked }
         return model.selected.map { [$0] } ?? []
+    }
+
+    func perform(_ action: PanelAction) {
+        let item = model.selected
+        switch action {
+        case .paste(let plain):
+            paste(chosenItems, plain: plain)
+        case .pasteAs(let transform):
+            guard let item, item.kind == .text else { return }
+            paste([item], plain: true, text: transform.apply(item.text ?? ""))
+        case .copy:
+            paste(chosenItems, plain: false, pasteAfter: false)
+        case .edit:
+            guard let item, item.kind == .text else { return }
+            model.draft = .init(title: item.title ?? "", text: item.text ?? "",
+                                snippetID: item.isSnippet ? item.id : nil, isSnippet: item.isSnippet)
+        case .togglePin:
+            if let item, !item.isSnippet { model.togglePin(item) }
+        case .delete:
+            if let item { model.delete(item) }
+        case .makeSnippet:
+            guard let item, item.kind == .text else { return }
+            model.draft = .init(title: Self.suggestedTitle(item.text ?? ""), text: item.text ?? "",
+                                snippetID: nil, isSnippet: true)
+        case .newSnippet:
+            model.draft = .init(title: "", text: "", snippetID: nil, isSnippet: true)
+        case .startQueue:
+            let items = chosenItems
+            guard items.count > 1 else { return }
+            model.marked = []
+            onStartQueue(items)
+            hide()
+        case .clearMarks:
+            model.marked = []
+        case .saveEdit:
+            saveDraft()
+        case .pasteEdit:
+            guard let draft = model.draft else { return }
+            if draft.isSnippet {
+                saveDraft()
+            } else {
+                rememberEdit(draft.text)
+            }
+            let text = draft.isSnippet
+                ? Placeholders.fill(draft.text, clipboard: NSPasteboard.general.string(forType: .string))
+                : draft.text
+            model.draft = nil
+            hide()
+            onPaste(PasteRequest(items: [], plain: true, textOverride: text))
+        case .cancelEdit:
+            model.draft = nil
+            model.focusToken += 1
+        case .pause(let minutes):
+            onPause(minutes)
+        case .resume:
+            onResume()
+        case .cancelQueue:
+            onCancelQueue()
+        case .settings:
+            hide()
+            onOpenSettings()
+        }
+    }
+
+    /// A changed text is kept as a new history item; the original stays as it was.
+    private func rememberEdit(_ text: String) {
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        model.store.save(Capture(kind: .text, category: ClipCategory.of(text: text), text: text,
+                                 appID: Bundle.main.bundleIdentifier, appName: "Bufer (змінено)",
+                                 hash: ClipboardMonitor.textHash(text)))
+    }
+
+    private func saveDraft() {
+        guard let draft = model.draft else { return }
+        let text = draft.text
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            model.show(.init(text: "Порожньо: напиши текст"))
+            return
+        }
+        let title = draft.title.trimmingCharacters(in: .whitespaces).isEmpty
+            ? Self.suggestedTitle(text) : draft.title.trimmingCharacters(in: .whitespaces)
+        if let id = draft.snippetID {
+            model.store.updateSnippet(id, title: title, text: text)
+        } else if draft.isSnippet {
+            model.store.addSnippet(title: title, text: text)
+        } else {
+            rememberEdit(text)
+        }
+        model.draft = nil
+        if draft.isSnippet && model.scope != .snippets { model.scope = .snippets } else { model.reload() }
+        model.show(.init(text: draft.isSnippet ? "Шаблон «\(title)» збережено" : "Збережено в історії"))
+        model.focusToken += 1
+    }
+
+    static func suggestedTitle(_ text: String) -> String {
+        let line = text.split(whereSeparator: \.isNewline).first.map(String.init) ?? text
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        return trimmed.count > 40 ? String(trimmed.prefix(40)) + "…" : trimmed
     }
 
     private func handleClick(at index: Int, flags: NSEvent.ModifierFlags) {
@@ -344,6 +495,7 @@ final class PanelController: NSObject, NSWindowDelegate {
     }
 
     private func contextMenu(for item: ClipItem) -> NSMenu {
+        if let index = model.items.firstIndex(where: { $0.id == item.id }) { model.selection = index }
         let menu = NSMenu()
         menu.addItem(ActionMenuItem("Вставити", symbol: "arrow.down.doc") { [weak self] in
             self?.paste([item], plain: false)
@@ -352,6 +504,25 @@ final class PanelController: NSObject, NSWindowDelegate {
             menu.addItem(ActionMenuItem("Вставити простим текстом", symbol: "textformat") { [weak self] in
                 self?.paste([item], plain: true)
             })
+            let asMenu = NSMenu()
+            for transform in TextTransform.allCases {
+                asMenu.addItem(ActionMenuItem(transform.title) { [weak self] in
+                    self?.paste([item], plain: true, text: transform.apply(item.text ?? ""))
+                })
+            }
+            let asItem = NSMenuItem(title: "Вставити як", action: nil, keyEquivalent: "")
+            asItem.image = NSImage(systemSymbolName: "wand.and.stars", accessibilityDescription: nil)
+            asItem.submenu = asMenu
+            menu.addItem(asItem)
+            menu.addItem(ActionMenuItem(item.isSnippet ? "Змінити шаблон…" : "Змінити перед вставкою…",
+                                        symbol: "pencil") { [weak self] in
+                self?.perform(.edit)
+            })
+            if !item.isSnippet {
+                menu.addItem(ActionMenuItem("Зробити шаблоном…", symbol: "star") { [weak self] in
+                    self?.perform(.makeSnippet)
+                })
+            }
         }
         menu.addItem(ActionMenuItem("Скопіювати", symbol: "doc.on.doc") { [weak self] in
             self?.paste([item], plain: false, pasteAfter: false)
@@ -361,9 +532,11 @@ final class PanelController: NSObject, NSWindowDelegate {
             self.model.selection = index
             self.model.previewing = true
         })
-        menu.addItem(ActionMenuItem(item.pinned ? "Відкріпити" : "Закріпити", symbol: "pin") { [weak self] in
-            self?.model.togglePin(item)
-        })
+        if !item.isSnippet {
+            menu.addItem(ActionMenuItem(item.pinned ? "Відкріпити" : "Закріпити", symbol: "pin") { [weak self] in
+                self?.model.togglePin(item)
+            })
+        }
         if item.category == .link,
            let text = item.text?.trimmingCharacters(in: .whitespacesAndNewlines),
            let url = URL(string: text) {
@@ -385,7 +558,7 @@ final class PanelController: NSObject, NSWindowDelegate {
             })
         }
         menu.addItem(.separator())
-        if let appID = item.appID {
+        if let appID = item.appID, appID != Bundle.main.bundleIdentifier {
             let name = item.appName ?? appID
             menu.addItem(ActionMenuItem("Не записувати з «\(name)»", symbol: "nosign") { [weak self] in
                 guard !Prefs.excludedApps.contains(appID) else { return }
@@ -408,6 +581,17 @@ final class PanelController: NSObject, NSWindowDelegate {
         let flags = event.modifierFlags
         let command = flags.contains(.command)
         let shift = flags.contains(.shift) && !model.hotKeyHeld
+
+        // While writing a template or changing text, keys belong to the text fields.
+        if model.draft != nil {
+            switch Int(event.keyCode) {
+            case kVK_Escape: perform(.cancelEdit)
+            case kVK_Return where command: perform(model.draft?.isSnippet == true ? .saveEdit : .pasteEdit)
+            case kVK_ANSI_S where command: perform(.saveEdit)
+            default: return false
+            }
+            return true
+        }
 
         switch Int(event.keyCode) {
         case kVK_Escape:
@@ -443,15 +627,18 @@ final class PanelController: NSObject, NSWindowDelegate {
         case kVK_ANSI_Y where command:
             model.previewing.toggle()
         case kVK_ANSI_C where command && model.query.isEmpty:
-            paste(chosenItems, plain: false, pasteAfter: false)
+            perform(.copy)
+        case kVK_ANSI_E where command:
+            perform(.edit)
+        case kVK_ANSI_N where command:
+            perform(.newSnippet)
         case kVK_ANSI_Comma where command:
-            hide()
-            onOpenSettings()
+            perform(.settings)
         case kVK_ANSI_P where command:
-            if let item = model.selected { model.togglePin(item) }
+            perform(.togglePin)
         case kVK_Delete where command && model.query.isEmpty:
             // With text in the search field ⌘⌫ edits the search, as in any text field.
-            if let item = model.selected { model.delete(item) }
+            perform(.delete)
         case kVK_ANSI_Z where command && !flags.contains(.shift) && model.query.isEmpty:
             model.undoDelete()
         default:

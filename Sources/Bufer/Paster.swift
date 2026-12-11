@@ -10,6 +10,8 @@ struct PasteRequest {
     let plain: Bool
     /// false: only put on the clipboard, do not press ⌘V.
     var pasteAfter = true
+    /// Pasted instead of the items' own text: a changed text, a transform, a filled-in template.
+    var textOverride: String?
 }
 
 /// Puts items back on the pasteboard and presses ⌘V in the frontmost app.
@@ -19,6 +21,16 @@ enum Paster {
     static func hasAccess(prompt: Bool) -> Bool {
         let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
         return AXIsProcessTrustedWithOptions([key: prompt] as CFDictionary)
+    }
+
+    static func write(_ request: PasteRequest, store: Store) {
+        if let text = request.textOverride {
+            let pb = NSPasteboard.general
+            pb.clearContents()
+            pb.setString(text, forType: .string)
+            return
+        }
+        write(request.items, plain: request.plain, store: store)
     }
 
     static func write(_ items: [ClipItem], plain: Bool, store: Store) {

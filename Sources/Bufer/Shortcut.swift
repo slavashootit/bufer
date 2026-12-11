@@ -8,6 +8,7 @@ struct Shortcut: Equatable {
 
     static let showDefault = Shortcut(keyCode: kVK_ANSI_V, modifiers: cmdKey | shiftKey)
     static let plainDefault = Shortcut(keyCode: kVK_ANSI_V, modifiers: cmdKey | shiftKey | optionKey)
+    static let queueDefault = Shortcut(keyCode: kVK_ANSI_V, modifiers: cmdKey | controlKey)
 
     init(keyCode: Int, modifiers: Int) {
         self.keyCode = keyCode

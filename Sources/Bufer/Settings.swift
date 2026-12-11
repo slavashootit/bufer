@@ -1,4 +1,5 @@
 import AppKit
+import BuferCore
 import Carbon.HIToolbox
 import ServiceManagement
 import SwiftUI
@@ -9,6 +10,11 @@ import UniformTypeIdentifiers
 final class SettingsModel: ObservableObject {
     /// True while reload() copies Prefs in, so side effects do not fire.
     private var loading = false
+    let store: Store
+
+    init(store: Store) {
+        self.store = store
+    }
 
     @Published var launchAtLogin = false {
         didSet {
@@ -19,43 +25,53 @@ final class SettingsModel: ObservableObject {
                 } else {
                     try SMAppService.mainApp.unregister()
                 }
+                launchProblem = nil
             } catch {
                 Log.info("launch at login failed: \(error)")
+                launchProblem = "Не вийшло: \(error.localizedDescription). Додай Bufer у System Settings → General → Login Items."
             }
         }
     }
-    @Published var panelAtCursor = true { didSet { Prefs.panelAtCursor = panelAtCursor } }
+    @Published var launchProblem: String?
+    @Published var panelAtCursor = true { didSet { if !loading { Prefs.panelAtCursor = panelAtCursor } } }
     @Published var showStatusIcon = true {
-        didSet { Prefs.showStatusIcon = showStatusIcon; if !loading { onStatusIconChanged() } }
+        didSet { if !loading { Prefs.showStatusIcon = showStatusIcon; onStatusIconChanged() } }
     }
-    @Published var plainTextByDefault = false { didSet { Prefs.plainTextByDefault = plainTextByDefault } }
-    @Published var recognizeText = true { didSet { Prefs.recognizeText = recognizeText } }
-    @Published var fetchLinkTitles = true { didSet { Prefs.fetchLinkTitles = fetchLinkTitles } }
+    @Published var plainTextByDefault = false { didSet { if !loading { Prefs.plainTextByDefault = plainTextByDefault } } }
+    @Published var recognizeText = true { didSet { if !loading { Prefs.recognizeText = recognizeText } } }
+    @Published var fetchLinkTitles = true { didSet { if !loading { Prefs.fetchLinkTitles = fetchLinkTitles } } }
     @Published var historyLimit = 20_000 {
-        didSet { Prefs.historyLimit = historyLimit; if !loading { onHistoryRulesChanged() } }
+        didSet { if !loading { Prefs.historyLimit = historyLimit; onHistoryRulesChanged(); refreshStorage() } }
     }
     @Published var maxAgeDays = 0 {
-        didSet { Prefs.maxAgeDays = maxAgeDays; if !loading { onHistoryRulesChanged() } }
+        didSet { if !loading { Prefs.maxAgeDays = maxAgeDays; onHistoryRulesChanged(); refreshStorage() } }
     }
-    @Published var pollInterval = 0.5 {
-        didSet { Prefs.pollInterval = pollInterval; if !loading { onPollIntervalChanged() } }
+    @Published var imageMaxDays = 30 {
+        didSet { if !loading { Prefs.imageMaxDays = imageMaxDays; onHistoryRulesChanged(); refreshStorage() } }
     }
     @Published var showShortcut = Shortcut.showDefault {
-        didSet { Prefs.showShortcut = showShortcut; if !loading { onShortcutsChanged() } }
+        didSet { if !loading { Prefs.showShortcut = showShortcut; onShortcutsChanged() } }
     }
     @Published var plainShortcut = Shortcut.plainDefault {
-        didSet { Prefs.plainShortcut = plainShortcut; if !loading { onShortcutsChanged() } }
+        didSet { if !loading { Prefs.plainShortcut = plainShortcut; onShortcutsChanged() } }
     }
-    @Published var excludedApps: [String] = [] { didSet { Prefs.excludedApps = excludedApps } }
+    @Published var queueShortcut = Shortcut.queueDefault {
+        didSet { if !loading { Prefs.queueShortcut = queueShortcut; onShortcutsChanged() } }
+    }
+    @Published var excludedApps: [String] = [] { didSet { if !loading { Prefs.excludedApps = excludedApps } } }
     /// Set by AppDelegate when a shortcut could not be registered.
     @Published var shortcutProblem: String?
 
+    /// What the history holds now, in words.
+    @Published private(set) var storageSummary = ""
+    @Published private(set) var historySummary = ""
+
     var onHistoryRulesChanged: () -> Void = {}
-    var onPollIntervalChanged: () -> Void = {}
     var onStatusIconChanged: () -> Void = {}
     var onShortcutsChanged: () -> Void = {}
     var onOpenDataFolder: () -> Void = {}
     var onClearHistory: () -> Void = {}
+    var onClearImages: () -> Void = {}
 
     /// Re-read everything, e.g. after the context menu excluded an app.
     func reload() {
@@ -69,10 +85,25 @@ final class SettingsModel: ObservableObject {
         fetchLinkTitles = Prefs.fetchLinkTitles
         historyLimit = Prefs.historyLimit
         maxAgeDays = Prefs.maxAgeDays
-        pollInterval = Prefs.pollInterval
+        imageMaxDays = Prefs.imageMaxDays
         showShortcut = Prefs.showShortcut
         plainShortcut = Prefs.plainShortcut
+        queueShortcut = Prefs.queueShortcut
         excludedApps = Prefs.excludedApps
+        refreshStorage()
+    }
+
+    func refreshStorage() {
+        let size = store.storageBytes()
+        let total = store.totalCount()
+        var history = "В історії \(total) записів"
+        if let oldest = store.oldestDate() {
+            let days = max(1, Int(ceil(Date().timeIntervalSince(oldest) / 86_400)))
+            history += " за \(Words.days(days))"
+        }
+        historySummary = history
+        storageSummary = "Займає \(Words.bytes(size.images + size.database)): картинки \(Words.bytes(size.images)), "
+            + "решта \(Words.bytes(size.database))"
     }
 
     func addExcludedApp() {
@@ -116,7 +147,7 @@ final class SettingsWindowController {
         model.reload()
         if window == nil {
             let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 560, height: 420),
+                contentRect: NSRect(x: 0, y: 0, width: 580, height: 580),
                 styleMask: [.titled, .closable],
                 backing: .buffered,
                 defer: false
@@ -151,7 +182,7 @@ struct SettingsView: View {
                 .tabItem { Label("Виключення", systemImage: "nosign") }
         }
         .padding(16)
-        .frame(width: 560, height: 420)
+        .frame(width: 580, height: 580)
         .tint(Brand.color)
     }
 }
@@ -161,28 +192,75 @@ private struct GeneralSettings: View {
 
     var body: some View {
         Form {
-            Toggle("Запускати при вході в систему", isOn: $model.launchAtLogin)
-            Toggle("Показувати іконку в меню-барі", isOn: $model.showStatusIcon)
-            if !model.showStatusIcon {
-                Text("Налаштування відкриваються шестернею у вікні історії, ⌘, або повторним запуском Bufer.")
+            Section {
+                Toggle("Запускати при вході в систему", isOn: $model.launchAtLogin)
+                if let problem = model.launchProblem {
+                    Text(problem).font(.caption).foregroundStyle(Color.red)
+                }
+                Toggle("Показувати значок у рядку меню", isOn: $model.showStatusIcon)
+                if !model.showStatusIcon {
+                    Text("Пауза запису, шаблони й оновлення є у вікні історії. Налаштування відкриваються там же, ⌘, або повторним запуском Bufer.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Picker("Де показувати вікно історії", selection: $model.panelAtCursor) {
+                    Text("Біля курсора").tag(true)
+                    Text("По центру екрана").tag(false)
+                }
+            }
+            Section {
+                Toggle("Завжди вставляти простим текстом", isOn: $model.plainTextByDefault)
+                Text("⌥ під час вставки робить навпаки.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Toggle("Розпізнавати текст на картинках", isOn: $model.recognizeText)
+                Text("Тоді пошук знаходить скриншоти за словами на них. Усе робиться на Маку.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Toggle("Підтягувати назви посилань", isOn: $model.fetchLinkTitles)
+                Text("Для назви Bufer звертається до сайту за кожним скопійованим посиланням.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-            Picker("Де показувати вікно", selection: $model.panelAtCursor) {
-                Text("Біля курсора").tag(true)
-                Text("По центру екрана").tag(false)
+            Section("Про Bufer") {
+                AboutRow(updater: AppDelegate.updater)
             }
-            Toggle("Завжди вставляти простим текстом", isOn: $model.plainTextByDefault)
-            Text("⌥ під час вставки робить навпаки.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Toggle("Розпізнавати текст на картинках", isOn: $model.recognizeText)
-            Toggle("Підтягувати назви посилань", isOn: $model.fetchLinkTitles)
-            Text("Для назви Bufer звертається до сайту за кожним скопійованим посиланням.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
         }
         .formStyle(.grouped)
+    }
+}
+
+/// Version and the update check, also reachable when the menu bar icon is hidden.
+private struct AboutRow: View {
+    @ObservedObject var updater: Updater
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Версія \(Updater.current)")
+                Text(status).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            if let release = updater.available {
+                Button("Оновити до \(release.version)") { updater.install() }
+                    .buttonStyle(.borderedProminent)
+            } else {
+                Button("Перевірити оновлення") { Task { await updater.check() } }
+                    .disabled(updater.phase == .checking)
+            }
+        }
+    }
+
+    private var status: String {
+        switch updater.phase {
+        case .checking: return "Перевіряю…"
+        case .installing(let text): return text
+        case .failed(let reason): return "Не встановилось: \(reason)"
+        case .upToDate: return "Це остання версія"
+        default:
+            if let reason = updater.checkError { return "Не вдалося перевірити: \(reason)" }
+            return "Bufer перевіряє оновлення сам раз на 6 годин"
+        }
     }
 }
 
@@ -197,6 +275,12 @@ private struct ShortcutSettings: View {
             LabeledContent("Вставити останнє простим текстом") {
                 ShortcutRecorder(shortcut: $model.plainShortcut)
             }
+            LabeledContent("Наступне з черги") {
+                ShortcutRecorder(shortcut: $model.queueShortcut)
+            }
+            Text("Черга: познач кілька записів ⇧кліком і натисни «По черзі». Кожне натискання цього сполучення вставляє наступний. Діє лише поки черга не скінчилась.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
             if let problem = model.shortcutProblem {
                 Text(problem)
                     .font(.caption)
@@ -208,6 +292,7 @@ private struct ShortcutSettings: View {
             Button("Повернути стандартні") {
                 model.showShortcut = .showDefault
                 model.plainShortcut = .plainDefault
+                model.queueShortcut = .queueDefault
             }
         }
         .formStyle(.grouped)
@@ -219,33 +304,43 @@ private struct HistorySettings: View {
 
     var body: some View {
         Form {
-            Picker("Скільки записів зберігати", selection: $model.historyLimit) {
-                Text("1 000").tag(1_000)
-                Text("5 000").tag(5_000)
-                Text("20 000").tag(20_000)
-                Text("50 000").tag(50_000)
-                Text("Без обмежень").tag(0)
+            Section {
+                Picker("Скільки записів зберігати", selection: $model.historyLimit) {
+                    Text("1 000").tag(1_000)
+                    Text("5 000").tag(5_000)
+                    Text("20 000").tag(20_000)
+                    Text("50 000").tag(50_000)
+                    Text("Без обмежень").tag(0)
+                }
+                Picker("Видаляти старіші за", selection: $model.maxAgeDays) {
+                    Text("Ніколи").tag(0)
+                    Text("1 день").tag(1)
+                    Text("1 тиждень").tag(7)
+                    Text("1 місяць").tag(30)
+                    Text("3 місяці").tag(90)
+                    Text("1 рік").tag(365)
+                }
+                Picker("Картинки зберігати", selection: $model.imageMaxDays) {
+                    Text("1 тиждень").tag(7)
+                    Text("1 місяць").tag(30)
+                    Text("3 місяці").tag(90)
+                    Text("Як решту історії").tag(0)
+                }
+                Text("Картинки займають найбільше місця. Закріплені записи й шаблони не видаляються ніколи.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
-            Picker("Видаляти старіші за", selection: $model.maxAgeDays) {
-                Text("Ніколи").tag(0)
-                Text("1 день").tag(1)
-                Text("1 тиждень").tag(7)
-                Text("1 місяць").tag(30)
-                Text("3 місяці").tag(90)
-                Text("1 рік").tag(365)
-            }
-            Text("Закріплені записи не видаляються ніколи.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Picker("Перевіряти буфер", selection: $model.pollInterval) {
-                Text("4 рази на секунду").tag(0.25)
-                Text("2 рази на секунду").tag(0.5)
-                Text("Раз на секунду").tag(1.0)
-            }
-            HStack {
-                Button("Відкрити теку з даними") { model.onOpenDataFolder() }
-                Spacer()
-                Button("Очистити історію…") { model.onClearHistory() }
+            Section {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(model.historySummary)
+                    Text(model.storageSummary).font(.caption).foregroundStyle(.secondary)
+                }
+                HStack {
+                    Button("Відкрити теку з даними") { model.onOpenDataFolder() }
+                    Spacer()
+                    Button("Видалити картинки…") { model.onClearImages() }
+                    Button("Очистити історію…") { model.onClearHistory() }
+                }
             }
         }
         .formStyle(.grouped)

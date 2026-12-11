@@ -178,7 +178,7 @@ final class ClipboardMonitor {
             }
             return .ready(Capture(kind: .text, category: category, text: text, rtf: rtf, html: html,
                                   appID: appID, appName: appName,
-                                  hash: Self.hash(Data(("t:" + text).utf8))))
+                                  hash: Self.textHash(text)))
         }
 
         if let png = pasteboard.data(forType: .png) {
@@ -198,6 +198,11 @@ final class ClipboardMonitor {
             }
         }
         return nil
+    }
+
+    /// Same text, same hash: copying it again moves the old item up instead of adding a new one.
+    static func textHash(_ text: String) -> String {
+        hash(Data(("t:" + text).utf8))
     }
 
     private static func hash(_ data: Data) -> String {

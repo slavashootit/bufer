@@ -85,6 +85,12 @@ enum Prefs {
         set { setShortcut(newValue, forKey: "plainShortcut") }
     }
 
+    /// Pastes the next item of a paste queue; registered only while a queue is waiting.
+    static var queueShortcut: Shortcut {
+        get { shortcut(forKey: "queueShortcut") ?? .queueDefault }
+        set { setShortcut(newValue, forKey: "queueShortcut") }
+    }
+
     private static func shortcut(forKey key: String) -> Shortcut? {
         guard let dict = defaults.dictionary(forKey: key),
               let code = dict["code"] as? Int, let mods = dict["mods"] as? Int else { return nil }

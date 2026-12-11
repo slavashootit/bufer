@@ -1,6 +1,5 @@
 import BuferCore
 import AppKit
-import ImageIO
 import SwiftUI
 
 struct PanelView: View {
@@ -8,12 +7,12 @@ struct PanelView: View {
     let onPick: (Int, NSEvent.ModifierFlags) -> Void
     let menuFor: (ClipItem) -> NSMenu
     let dragItems: (ClipItem) -> [ClipItem]
-    let onSettings: () -> Void
+    let perform: (PanelAction) -> Void
     @FocusState private var searchFocused: Bool
 
     var body: some View {
         HStack(spacing: 0) {
-            SidebarView(model: model, onSettings: onSettings)
+            SidebarView(model: model, perform: perform)
             Divider()
             VStack(spacing: 0) {
                 searchBar
@@ -23,30 +22,28 @@ struct PanelView: View {
                     if model.previewing, let item = model.selected {
                         PreviewView(item: item)
                     }
+                    if model.draft != nil {
+                        DraftEditor(model: model, perform: perform)
+                    }
                 }
-                Divider()
                 if let notice = model.notice {
+                    Divider()
                     HStack(spacing: 10) {
-                        Text(notice.text).font(.callout)
+                        Image(systemName: "info.circle").foregroundStyle(Brand.color)
+                        Text(notice.text).font(.callout).lineLimit(1)
                         Spacer()
                         if let title = notice.actionTitle, let action = notice.action {
-                            Button(title, action: action)
+                            Button(title, action: action).controlSize(.small)
                         }
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
-                    Divider()
                 }
-                Text(model.marked.isEmpty
-                     ? "↩ вставити · ⇧клік позначити кілька · пробіл перегляд · ⇥ розділи · правий клік — ще"
-                     : "↩ вставити всі \(model.marked.count) разом · ⌘C скопіювати · Esc зняти позначки")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .padding(8)
+                Divider()
+                ActionBar(model: model, perform: perform)
             }
         }
-        .frame(width: 720, height: 540)
+        .frame(width: PanelController.size.width, height: PanelController.size.height)
         .background(.regularMaterial)
         .tint(Brand.color)
         .onAppear { searchFocused = true }
@@ -76,13 +73,7 @@ struct PanelView: View {
 
     @ViewBuilder private var list: some View {
         if model.items.isEmpty {
-            VStack {
-                Spacer()
-                Text(model.query.isEmpty ? "Тут поки порожньо" : "Нічого не знайдено")
-                    .foregroundStyle(.secondary)
-                Spacer()
-            }
-            .frame(maxWidth: .infinity)
+            EmptyState(model: model, perform: perform)
         } else {
             ScrollViewReader { proxy in
                 ScrollView {
@@ -132,31 +123,239 @@ struct PanelView: View {
     }
 }
 
+/// What an empty list says, and what to do about it.
+private struct EmptyState: View {
+    @ObservedObject var model: PanelModel
+    let perform: (PanelAction) -> Void
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Spacer()
+            if !model.query.isEmpty {
+                Text("Нічого не знайдено").foregroundStyle(.secondary)
+                Text("Шукає й текст на скриншотах. Спробуй інше слово.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else if model.scope == .snippets {
+                Image(systemName: "star").font(.title).foregroundStyle(Brand.color)
+                Text("Шаблони — тексти, які вставляєш часто").font(.headline)
+                Text("Підпис, адреса, промпт. Підставляють \(Placeholders.help).")
+                    .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    .frame(maxWidth: 360)
+                Button("Новий шаблон") { perform(.newSnippet) }
+                    .buttonStyle(.borderedProminent)
+            } else if model.scope == .pinned {
+                Text("Закріплених поки нема").foregroundStyle(.secondary)
+                Text("Закріплене не видаляється з часом: ⌘P на записі.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                Text("Тут поки порожньо").foregroundStyle(.secondary)
+                Text("Скопіюй щось, і воно з'явиться тут.").font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+        }
+        .frame(maxWidth: .infinity)
+        .padding()
+    }
+}
+
+// MARK: - Action bar
+
+/// Labelled buttons for the selected item, so every action can be found without knowing the keys.
+private struct ActionBar: View {
+    @ObservedObject var model: PanelModel
+    let perform: (PanelAction) -> Void
+
+    var body: some View {
+        // Full labels when they fit; otherwise the less used ones shrink to icons (names stay in the tooltip).
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) { content(compact: false) }
+            HStack(spacing: 6) { content(compact: true) }
+        }
+        .controlSize(.small)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(height: 40)
+        .clipped()
+    }
+
+    @ViewBuilder private func content(compact: Bool) -> some View {
+        if model.draft != nil {
+            Text("Esc — скасувати · ⌘S — зберегти")
+                .font(.caption).foregroundStyle(.secondary)
+            Spacer()
+        } else if model.marked.count > 1 {
+            BarButton("Вставити всі \(model.marked.count)", key: "↩", prominent: true) { perform(.paste(plain: false)) }
+            BarButton("По черзі", symbol: "list.number",
+                      help: "Кожне натискання \(model.queueShortcut) вставлятиме наступний запис") { perform(.startQueue) }
+            BarButton("Скопіювати", symbol: "doc.on.doc", help: "⌘C: усі разом у буфер") { perform(.copy) }
+            Spacer()
+            BarButton("Зняти позначки", help: "Esc") { perform(.clearMarks) }
+        } else if let item = model.selected {
+            BarButton("Вставити", key: "↩", prominent: true) { perform(.paste(plain: false)) }
+            if item.kind == .text {
+                if !item.isSnippet {
+                    BarButton("Простим текстом", help: "⌥↩: без шрифтів і кольорів") { perform(.paste(plain: true)) }
+                }
+                Menu {
+                    ForEach(TextTransform.allCases, id: \.self) { transform in
+                        Button(transform.title) { perform(.pasteAs(transform)) }
+                    }
+                } label: {
+                    Label("Вставити як", systemImage: "wand.and.stars")
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .help("Змінити текст під час вставки")
+                BarButton("Змінити", symbol: "pencil", help: "⌘E") { perform(.edit) }
+            }
+            Spacer()
+            if item.isSnippet {
+                BarButton("Новий шаблон", symbol: "plus", help: "⌘N") { perform(.newSnippet) }
+            } else {
+                BarButton(item.pinned ? "Відкріпити" : "Закріпити", symbol: item.pinned ? "pin.slash" : "pin",
+                          help: "⌘P: закріплене не видаляється з часом", iconOnly: compact) { perform(.togglePin) }
+            }
+            BarButton("Видалити", symbol: "trash", help: "⌘⌫, повернути — ⌘Z", iconOnly: compact) { perform(.delete) }
+        } else if model.scope == .snippets {
+            Spacer()
+            BarButton("Новий шаблон", symbol: "plus", help: "⌘N") { perform(.newSnippet) }
+        } else {
+            Text("⇧клік — позначити кілька · пробіл — перегляд · ⇥ — розділи")
+                .font(.caption).foregroundStyle(.secondary)
+            Spacer()
+        }
+    }
+}
+
+private struct BarButton: View {
+    let title: String
+    var symbol: String?
+    var key: String?
+    var help: String?
+    var prominent = false
+    var iconOnly = false
+    let action: () -> Void
+
+    init(_ title: String, symbol: String? = nil, key: String? = nil, help: String? = nil,
+         prominent: Bool = false, iconOnly: Bool = false, action: @escaping () -> Void) {
+        self.iconOnly = iconOnly && symbol != nil
+        self.title = title
+        self.symbol = symbol
+        self.key = key
+        self.help = help
+        self.prominent = prominent
+        self.action = action
+    }
+
+    var body: some View {
+        let label = HStack(spacing: 4) {
+            if let symbol { Image(systemName: symbol) }
+            if !iconOnly { Text(title).lineLimit(1) }
+            if let key { Text(key).opacity(0.7) }
+        }
+        Group {
+            if prominent {
+                Button(action: action) { label }.buttonStyle(.borderedProminent)
+            } else {
+                Button(action: action) { label }.buttonStyle(.bordered)
+            }
+        }
+        .help(iconOnly ? "\(title) — \(help ?? "")" : (help ?? key ?? title))
+        .accessibilityLabel(title)
+        .fixedSize()
+    }
+}
+
+// MARK: - Editor
+
+/// Changing a text before pasting it, or writing a template.
+private struct DraftEditor: View {
+    @ObservedObject var model: PanelModel
+    let perform: (PanelAction) -> Void
+    @FocusState private var textFocused: Bool
+
+    private var title: Binding<String> {
+        Binding(get: { model.draft?.title ?? "" }, set: { model.draft?.title = $0 })
+    }
+    private var text: Binding<String> {
+        Binding(get: { model.draft?.text ?? "" }, set: { model.draft?.text = $0 })
+    }
+
+    var body: some View {
+        let isSnippet = model.draft?.isSnippet ?? false
+        VStack(alignment: .leading, spacing: 10) {
+            Text(isSnippet ? (model.draft?.snippetID == nil ? "Новий шаблон" : "Шаблон") : "Змінити перед вставкою")
+                .font(.headline)
+            if isSnippet {
+                TextField("Назва, наприклад «Підпис»", text: title)
+                    .textFieldStyle(.roundedBorder)
+            }
+            TextEditor(text: text)
+                .font(.system(size: 13))
+                .scrollContentBackground(.hidden)
+                .padding(6)
+                .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.06)))
+                .focused($textFocused)
+            if isSnippet {
+                Text("Під час вставки підставляються \(Placeholders.help.replacingOccurrences(of: " — підставляються під час вставки", with: "")).")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            HStack {
+                Button("Скасувати") { perform(.cancelEdit) }
+                Spacer()
+                if isSnippet {
+                    Button("Вставити") { perform(.pasteEdit) }
+                    Button("Зберегти шаблон") { perform(.saveEdit) }
+                        .buttonStyle(.borderedProminent)
+                        .help("⌘S або ⌘↩")
+                } else {
+                    Button("Зберегти в історії") { perform(.saveEdit) }.help("⌘S")
+                    Button("Вставити") { perform(.pasteEdit) }
+                        .buttonStyle(.borderedProminent)
+                        .help("⌘↩")
+                }
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(.regularMaterial)
+        .onAppear { textFocused = !isSnippet || !(model.draft?.text.isEmpty ?? true) }
+    }
+}
+
 // MARK: - Sidebar
 
 struct SidebarView: View {
     @ObservedObject var model: PanelModel
-    let onSettings: () -> Void
+    let perform: (PanelAction) -> Void
 
     var body: some View {
         VStack(spacing: 0) {
             entries
+            if model.queueLeft > 0 {
+                Divider()
+                QueueRow(model: model, perform: perform)
+            }
+            Divider()
+            PauseRow(model: model, perform: perform)
             UpdateButton(updater: AppDelegate.updater)
             Divider()
-            Button(action: onSettings) {
+            Button { perform(.settings) } label: {
                 HStack(spacing: 8) {
-                    Image(systemName: "gearshape")
-                    Text("Налаштування")
-                    Spacer()
+                    Image(systemName: "gearshape").frame(width: 16)
+                    Text("Налаштування").lineLimit(1)
+                    Spacer(minLength: 4)
                     Text("⌘,").font(.caption).foregroundStyle(.secondary)
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 9)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .help("Bufer \(Updater.current)")
         }
-        .frame(width: 180)
+        .frame(width: 200)
     }
 
     private var entries: some View {
@@ -166,6 +365,8 @@ struct SidebarView: View {
                            isSelected: model.scope == .all) { model.scope = .all }
                 SidebarRow(title: "Закріплені", symbol: "pin", count: model.pinnedCount,
                            isSelected: model.scope == .pinned) { model.scope = .pinned }
+                SidebarRow(title: "Шаблони", symbol: "star", count: model.snippetCount,
+                           isSelected: model.scope == .snippets) { model.scope = .snippets }
 
                 header("Типи")
                 ForEach(ClipCategory.allCases, id: \.self) { category in
@@ -201,6 +402,80 @@ struct SidebarView: View {
     }
 }
 
+/// Recording state with a way to pause it, in the panel itself: the menu bar icon may be hidden.
+private struct PauseRow: View {
+    @ObservedObject var model: PanelModel
+    let perform: (PanelAction) -> Void
+
+    private static let time: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm"
+        return f
+    }()
+
+    var body: some View {
+        Group {
+            if model.isPaused {
+                Button { perform(.resume) } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "pause.circle.fill").foregroundStyle(.orange).frame(width: 16)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Запис на паузі").lineLimit(1)
+                            Text(model.pausedUntil.map { "до \(Self.time.string(from: $0)) · продовжити" } ?? "Натисни, щоб продовжити")
+                                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Продовжити запис")
+            } else {
+                HStack(spacing: 8) {
+                    Circle().fill(Brand.color).frame(width: 8, height: 8).frame(width: 16)
+                    Text("Запис іде").lineLimit(1)
+                    Spacer(minLength: 4)
+                    Menu("Пауза") {
+                        Button("На 5 хвилин") { perform(.pause(minutes: 5)) }
+                        Button("На 15 хвилин") { perform(.pause(minutes: 15)) }
+                        Button("На годину") { perform(.pause(minutes: 60)) }
+                        Divider()
+                        Button("Доки не продовжу") { perform(.pause(minutes: nil)) }
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                    .help("Не записувати копіювання якийсь час, наприклад поки вводиш паролі")
+                }
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+    }
+}
+
+/// The paste queue: what is left and how to go on.
+private struct QueueRow: View {
+    @ObservedObject var model: PanelModel
+    let perform: (PanelAction) -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "list.number").foregroundStyle(Brand.color).frame(width: 16)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Черга: \(model.queueTotal - model.queueLeft + 1) з \(model.queueTotal)").lineLimit(1)
+                Text("Наступне — \(model.queueShortcut)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            Button { perform(.cancelQueue) } label: { Image(systemName: "xmark.circle.fill") }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .help("Скасувати чергу")
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+    }
+}
+
 struct SidebarRow: View {
     let title: String
     var symbol: String? = nil
@@ -217,7 +492,7 @@ struct SidebarRow: View {
                         AppIconView(bundleID: appID)
                     } else {
                         Image(systemName: symbol ?? "circle")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(isSelected ? Brand.color : .secondary)
                     }
                 }
                 .frame(width: 16, height: 16)
@@ -252,8 +527,14 @@ struct ClipRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
-            AppIconView(bundleID: item.appID)
-                .frame(width: 20, height: 20)
+            Group {
+                if item.isSnippet {
+                    Image(systemName: "star.fill").foregroundStyle(Brand.color)
+                } else {
+                    AppIconView(bundleID: item.appID)
+                }
+            }
+            .frame(width: 20, height: 20)
 
             VStack(alignment: .leading, spacing: 4) {
                 content
@@ -269,7 +550,7 @@ struct ClipRow: View {
                         .foregroundStyle(Brand.color)
                 }
                 if item.pinned {
-                    Image(systemName: "pin.fill").font(.caption)
+                    Image(systemName: "pin.fill").font(.caption).foregroundStyle(Brand.color)
                 }
                 if index < 9 {
                     Text("⌘\(index + 1)").font(.caption).foregroundStyle(.secondary)
@@ -284,49 +565,61 @@ struct ClipRow: View {
     }
 
     @ViewBuilder private var content: some View {
-        switch item.category {
-        case .color:
-            HStack(spacing: 8) {
-                if let c = HexColor.parse(item.text ?? "") {
-                    RoundedRectangle(cornerRadius: 4)
-                        .fill(Color(.sRGB, red: c.r, green: c.g, blue: c.b, opacity: c.a))
-                        .frame(width: 28, height: 18)
-                        .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.secondary.opacity(0.4)))
-                }
-                Text(item.preview)
-                    .font(.system(size: 13, design: .monospaced))
-            }
-        case .link:
+        if item.isSnippet {
             VStack(alignment: .leading, spacing: 2) {
-                if let title = item.linkTitle, !title.isEmpty {
-                    Text(title)
-                        .font(.system(size: 13, weight: .semibold))
-                        .lineLimit(1)
-                }
-                Text(item.preview)
-                    .font(.system(size: 12))
-                    .foregroundStyle(Color.blue)
-                    .lineLimit(2)
+                Text(item.title ?? "Шаблон").font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                Text(item.preview).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(2)
             }
-        case .image:
-            let size = item.imagePath.flatMap(Thumbnails.pixelSize) ?? CGSize(width: 16, height: 9)
-            let height = min(90, max(30, size.height))
-            ThumbImage(path: item.imagePath)
-                .frame(width: min(360, height * size.width / max(1, size.height)), height: height)
-                .clipShape(RoundedRectangle(cornerRadius: 4))
-        case .files:
-            Label(item.preview, systemImage: "doc.on.doc")
-                .font(.system(size: 13))
-                .lineLimit(2)
-        case .text:
-            Text(item.preview)
-                .font(.system(size: 13))
-                .lineLimit(3)
+        } else {
+            switch item.category {
+            case .color:
+                HStack(spacing: 8) {
+                    if let c = HexColor.parse(item.text ?? "") {
+                        RoundedRectangle(cornerRadius: 4)
+                            .fill(Color(.sRGB, red: c.r, green: c.g, blue: c.b, opacity: c.a))
+                            .frame(width: 28, height: 18)
+                            .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.secondary.opacity(0.4)))
+                    }
+                    Text(item.preview)
+                        .font(.system(size: 13, design: .monospaced))
+                }
+            case .link:
+                VStack(alignment: .leading, spacing: 2) {
+                    if let title = item.linkTitle, !title.isEmpty {
+                        Text(title)
+                            .font(.system(size: 13, weight: .semibold))
+                            .lineLimit(1)
+                    }
+                    Text(item.preview)
+                        .font(.system(size: 12))
+                        .foregroundStyle(Color(nsColor: .linkColor))
+                        .lineLimit(2)
+                }
+            case .image:
+                let size = item.imagePath.flatMap(Thumbnails.pixelSize) ?? CGSize(width: 16, height: 9)
+                let height = min(90, max(30, size.height))
+                ThumbImage(path: item.imagePath)
+                    .frame(width: min(360, height * size.width / max(1, size.height)), height: height)
+                    .clipShape(RoundedRectangle(cornerRadius: 4))
+            case .files:
+                Label(item.preview, systemImage: "doc.on.doc")
+                    .font(.system(size: 13))
+                    .lineLimit(2)
+            case .text:
+                Text(item.preview)
+                    .font(.system(size: 13))
+                    .lineLimit(3)
+            }
         }
     }
 
     private var meta: String {
         var parts: [String] = []
+        if item.isSnippet {
+            parts.append("Шаблон")
+            if Placeholders.hasPlaceholders(item.text ?? "") { parts.append("з підстановками") }
+            return parts.joined(separator: " · ")
+        }
         if let app = item.appName { parts.append(app) }
         switch item.kind {
         case .text:
@@ -345,19 +638,25 @@ struct ClipRow: View {
         case .files:
             parts.append("файлів: \(item.files.count)")
         }
-        parts.append(Self.relative.localizedString(for: item.created, relativeTo: Date()))
+        parts.append(RelativeTime.string(item.created))
         return parts.joined(separator: " · ")
     }
+}
 
-    private static let relative: RelativeDateTimeFormatter = {
+enum RelativeTime {
+    private static let formatter: RelativeDateTimeFormatter = {
         let f = RelativeDateTimeFormatter()
         f.locale = Locale(identifier: "uk_UA")
         f.unitsStyle = .short
         return f
     }()
+
+    static func string(_ date: Date) -> String {
+        Date().timeIntervalSince(date) < 30 ? "щойно" : formatter.localizedString(for: date, relativeTo: Date())
+    }
 }
 
-/// One screenshot in the image grid.
+/// One screenshot in the pictures grid.
 struct ImageTile: View {
     let item: ClipItem
     let index: Int
@@ -372,7 +671,7 @@ struct ImageTile: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding(3)
                 HStack(spacing: 4) {
-                    if item.pinned { Image(systemName: "pin.fill").font(.caption2) }
+                    if item.pinned { Image(systemName: "pin.fill").font(.caption2).foregroundStyle(Brand.color) }
                     if isMarked {
                         Image(systemName: "checkmark.circle.fill").foregroundStyle(Brand.color)
                     } else if index < 9 {
@@ -390,7 +689,7 @@ struct ImageTile: View {
             )
             HStack(spacing: 5) {
                 AppIconView(bundleID: item.appID).frame(width: 13, height: 13)
-                Text(Self.relative.localizedString(for: item.created, relativeTo: Date()))
+                Text(RelativeTime.string(item.created))
                 if let ocr = item.ocr, !ocr.isEmpty { Text("· є текст") }
             }
             .font(.caption)
@@ -400,13 +699,6 @@ struct ImageTile: View {
         .padding(4)
         .animation(.spring(response: 0.22, dampingFraction: 0.8), value: isSelected)
     }
-
-    private static let relative: RelativeDateTimeFormatter = {
-        let f = RelativeDateTimeFormatter()
-        f.locale = Locale(identifier: "uk_UA")
-        f.unitsStyle = .short
-        return f
-    }()
 }
 
 // MARK: - Preview
@@ -419,7 +711,7 @@ struct PreviewView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Перегляд").font(.headline)
+                Text(item.isSnippet ? (item.title ?? "Шаблон") : "Перегляд").font(.headline)
                 Spacer()
                 Text("пробіл або Esc — закрити")
                     .font(.caption)
@@ -444,7 +736,7 @@ struct PreviewView: View {
                                 .frame(maxWidth: .infinity)
                         }
                         if let ocr = item.ocr, !ocr.isEmpty {
-                            Text("Текст на зображенні")
+                            Text("Текст на картинці")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                             Text(ocr)
@@ -471,7 +763,7 @@ struct PreviewView: View {
     }
 }
 
-// MARK: - Icons and thumbnails
+// MARK: - Icons
 
 struct AppIconView: View {
     let bundleID: String?
@@ -499,8 +791,7 @@ enum AppIcons {
     }
 }
 
-
-/// "Є оновлення" above Settings; hidden while Bufer is up to date.
+/// "Оновити до …" above Settings; hidden while Bufer is up to date.
 struct UpdateButton: View {
     @ObservedObject var updater: Updater
 
@@ -519,8 +810,8 @@ struct UpdateButton: View {
                     }
                     Spacer()
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 9)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -538,8 +829,8 @@ struct UpdateButton: View {
                     .fixedSize(horizontal: false, vertical: true)
                     Spacer()
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 9)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

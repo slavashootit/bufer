@@ -12,17 +12,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var settings: SettingsWindowController!
     private var showHotKey: HotKey?
     private var plainHotKey: HotKey?
+    private var queueHotKey: HotKey?
     private var retentionTimer: Timer?
     private var statusItem: NSStatusItem!
-    private var pauseItem: NSMenuItem!
-    private var showItem: NSMenuItem?
     private var savesSinceCleanup = 0
     static let updater = Updater(.init(repo: "slavashootit/bufer", bundleID: "com.slava.bufer",
                                         // "Bufer Dev": every release zip must be signed with it.
                                         releaseCertificates: ["818cb35a846204786d9a005e23b523e61bb96fc3"], assetSuffix: ".zip"))
-    private var updateItem: NSMenuItem!
-    /// Why the last update check or install failed, under `updateItem`.
-    private let updateReasonItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         do {
@@ -30,7 +26,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } catch {
             let alert = NSAlert()
             alert.messageText = "Bufer не зміг відкрити базу історії"
-            alert.informativeText = String(describing: error)
+            alert.informativeText = "Причина: \(error). Історія лежить у \(Store.defaultBaseURL.path). "
+                + "Якщо там закінчилось місце, звільни його й запусти Bufer знову."
             alert.runModal()
             NSApp.terminate(nil)
             return
@@ -46,6 +43,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.execute(request, target: self.panel.targetApp)
         }
         panel.onOpenSettings = { [weak self] in self?.settings.show() }
+        panel.onPause = { [weak self] minutes in self?.pause(minutes: minutes) }
+        panel.onResume = { [weak self] in self?.resume() }
+        panel.onStartQueue = { [weak self] items in self?.startQueue(items) }
+        panel.onCancelQueue = { [weak self] in self?.endQueue(finished: false) }
 
         enricher = Enricher(store: store) { [weak self] in
             guard let self, self.panel.isVisible else { return }
@@ -91,16 +92,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: - Settings
 
     private func setUpSettings() {
-        let model = SettingsModel()
+        let model = SettingsModel(store: store)
         model.onHistoryRulesChanged = { [weak self] in
             self?.applyRetention()
             self?.panel.model.reload()
         }
         model.onStatusIconChanged = { [weak self] in
             self?.statusItem.isVisible = Prefs.showStatusIcon
-        }
-        model.onPollIntervalChanged = { [weak self] in
-            self?.monitor.start(interval: Prefs.pollInterval)
         }
         model.onShortcutsChanged = { [weak self] in
             self?.registerHotKeys(warnIfTaken: false)
@@ -109,9 +107,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let self else { return }
             NSWorkspace.shared.open(self.store.baseURL)
         }
-        model.onClearHistory = { [weak self] in
-            self?.clearHistory()
-        }
+        model.onClearHistory = { [weak self] in self?.clearHistory(imagesOnly: false) }
+        model.onClearImages = { [weak self] in self?.clearHistory(imagesOnly: true) }
         settings = SettingsWindowController(model: model)
     }
 
@@ -158,7 +155,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             problems.append("\(plain.label) уже зайняте іншою програмою")
         }
         settings.model.shortcutProblem = problems.isEmpty ? nil : problems.joined(separator: "\n")
-        showItem?.title = "Показати історію (\(show.label))"
+        panel.model.queueShortcut = Prefs.queueShortcut.label
+        if queueHotKey != nil { registerQueueHotKey() }
 
         if warnIfTaken && showHotKey?.isRegistered != true {
             warnHotKeyTaken(show.label)
@@ -188,6 +186,91 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if Date().timeIntervalSince(pressed) >= Self.holdThreshold {
             panel.hideWhenDragEnds()
         }
+    }
+
+    // MARK: - Pause
+
+    private var pauseTimer: Timer?
+
+    /// Stops recording copies, for `minutes` or until resumed.
+    private func pause(minutes: Int?) {
+        monitor.isPaused = true
+        pauseTimer?.invalidate()
+        pauseTimer = nil
+        var until: Date?
+        if let minutes {
+            until = Date().addingTimeInterval(Double(minutes) * 60)
+            let timer = Timer(timeInterval: Double(minutes) * 60, repeats: false) { [weak self] _ in
+                MainActor.assumeIsolated { self?.resume() }
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            pauseTimer = timer
+        }
+        panel.model.isPaused = true
+        panel.model.pausedUntil = until
+        refreshStatusIcon()
+    }
+
+    private func resume() {
+        pauseTimer?.invalidate()
+        pauseTimer = nil
+        monitor.isPaused = false
+        panel.model.isPaused = false
+        panel.model.pausedUntil = nil
+        refreshStatusIcon()
+    }
+
+    func refreshStatusIcon() {
+        let state: MenuBarGlyph.State
+        if monitor.isPaused { state = .paused }
+        else if !queue.isEmpty { state = .queue(queue.count) }
+        else { state = .recording }
+        statusItem?.button?.image = MenuBarGlyph.image(state)
+    }
+
+    // MARK: - Paste queue
+
+    /// Items waiting to be pasted one by one with the queue shortcut, oldest first.
+    private var queue: [ClipItem] = []
+
+    private func startQueue(_ items: [ClipItem]) {
+        queue = items.sorted { $0.created < $1.created }
+        panel.model.queueTotal = queue.count
+        panel.model.queueLeft = queue.count
+        registerQueueHotKey()
+        refreshStatusIcon()
+        if queueHotKey?.isRegistered != true {
+            let label = Prefs.queueShortcut.label
+            endQueue(finished: false)
+            showAlert("\(label) уже зайняте іншою програмою",
+                      "Черга не запустилась. Вибери інше сполучення в налаштуваннях Bufer, вкладка «Клавіші».")
+        }
+    }
+
+    private func registerQueueHotKey() {
+        queueHotKey?.unregister()
+        let shortcut = Prefs.queueShortcut
+        // Fires on release so the held modifiers do not mix into the posted ⌘V.
+        queueHotKey = HotKey(keyCode: shortcut.keyCode, modifiers: shortcut.modifiers, id: 3,
+                             onPress: {}, onRelease: { [weak self] in self?.pasteNextFromQueue() })
+    }
+
+    private func pasteNextFromQueue() {
+        guard !queue.isEmpty else { return endQueue(finished: true) }
+        let next = queue.removeFirst()
+        panel.model.queueLeft = queue.count
+        execute(PasteRequest(items: [next], plain: Prefs.plainTextByDefault),
+                target: NSWorkspace.shared.frontmostApplication)
+        if queue.isEmpty { endQueue(finished: true) } else { refreshStatusIcon() }
+    }
+
+    private func endQueue(finished: Bool) {
+        queue = []
+        queueHotKey?.unregister()
+        queueHotKey = nil
+        panel.model.queueLeft = 0
+        panel.model.queueTotal = 0
+        refreshStatusIcon()
     }
 
     // MARK: - Capture and paste
@@ -225,11 +308,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func execute(_ request: PasteRequest, target: NSRunningApplication?) {
+        var request = request
+        // A template's placeholders are filled in now: {буфер} is what is on the clipboard before it.
+        if request.textOverride == nil, request.items.count == 1, let item = request.items.first,
+           item.isSnippet, let text = item.text {
+            request.textOverride = Placeholders.fill(text, clipboard: NSPasteboard.general.string(forType: .string))
+        }
         // Text together with pictures or files cannot go in one ⌘V: the app would take only one kind.
         // Paste the text first, then the pictures and files.
         let texts = request.items.filter { $0.kind == .text }
         let others = request.items.filter { $0.kind != .text }
-        if request.pasteAfter, !request.plain, !texts.isEmpty, !others.isEmpty {
+        if request.textOverride == nil, request.pasteAfter, !request.plain, !texts.isEmpty, !others.isEmpty {
             execute(PasteRequest(items: texts, plain: false), target: target) { [weak self] in
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
                     self?.execute(PasteRequest(items: others, plain: false), target: target)
@@ -241,7 +330,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func execute(_ request: PasteRequest, target: NSRunningApplication?, then done: @escaping () -> Void) {
-        Paster.write(request.items, plain: request.plain, store: store)
+        Paster.write(request, store: store)
         monitor.skipCurrentChange()
         for item in request.items { store.touch(item.id) }
         guard request.pasteAfter else { return }
@@ -253,7 +342,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
         // The panel is already hidden and Bufer deactivated, so focus is on its way back
-        // to the app you were typing in. Nudge it, wait for the switch, then press ⌘V there.
+        // to the app you were typing in. Nudge it, then press ⌘V there as soon as it is in front.
         if NSApp.isActive { NSApp.hide(nil) }
         target?.activate(options: [])
         Paster.pasteWhenReady(into: target, then: done)
@@ -287,7 +376,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         alert.messageText = "\(label) уже зайняте іншою програмою"
         alert.informativeText = "Найчастіше це інший менеджер буфера (Pasta, PasteNow, Paste, Raycast). "
             + "Вимкни в ньому це сполучення або вибери інше в налаштуваннях Bufer. "
-            + "Історію можна відкрити й з іконки в меню-барі."
+            + "Історію можна відкрити й з іконки в рядку меню."
         alert.addButton(withTitle: "Налаштування")
         alert.addButton(withTitle: "OK")
         if alert.runModal() == .alertFirstButtonReturn {
@@ -295,16 +384,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    private func clearHistory() {
+    private func showAlert(_ title: String, _ text: String) {
         NSApp.activate()
         let alert = NSAlert()
-        alert.messageText = "Очистити історію?"
-        alert.informativeText = "Закріплені записи залишаться. Скасувати це не можна."
-        alert.addButton(withTitle: "Очистити")
+        alert.alertStyle = .warning
+        alert.messageText = title
+        alert.informativeText = text
+        alert.runModal()
+    }
+
+    private func clearHistory(imagesOnly: Bool) {
+        NSApp.activate()
+        let alert = NSAlert()
+        if imagesOnly {
+            alert.messageText = "Видалити всі картинки з історії?"
+            alert.informativeText = "Текст, посилання, файли й закріплені картинки залишаться. Повернути це не можна."
+        } else {
+            alert.messageText = "Очистити всю історію?"
+            alert.informativeText = "Закріплені записи й шаблони залишаться. Повернути це не можна."
+        }
+        alert.addButton(withTitle: imagesOnly ? "Видалити картинки" : "Очистити")
         alert.addButton(withTitle: "Скасувати")
+        alert.buttons.first?.hasDestructiveAction = true
         if alert.runModal() == .alertFirstButtonReturn {
-            store.clearUnpinned()
+            imagesOnly ? store.clearImages() : store.clearUnpinned()
+            Thumbnails.sweep(imagesFolder: store.imagesURL)
             panel.model.reload()
+            settings.model.refreshStorage()
         }
     }
 
@@ -313,27 +419,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func setUpStatusItem() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         refreshStatusIcon()
-
         let menu = NSMenu()
         menu.delegate = self
-        let show = item("Показати історію (\(Prefs.showShortcut.label))", #selector(showPanel))
-        showItem = show
-        menu.addItem(show)
-        pauseItem = item("Пауза запису", #selector(togglePause))
-        menu.addItem(pauseItem)
-        menu.addItem(.separator())
-        updateItem = item("Перевірити оновлення", #selector(updateAction))
-        menu.addItem(updateItem)
-        updateReasonItem.isHidden = true
-        menu.addItem(updateReasonItem)
-        let settingsItem = item("Налаштування…", #selector(openSettings))
-        settingsItem.keyEquivalent = ","
-        menu.addItem(settingsItem)
-        menu.addItem(item("Дозвіл на вставку (Accessibility)…", #selector(openAccessibilitySettings)))
-        menu.addItem(.separator())
-        let quit = NSMenuItem(title: "Вийти", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        quit.target = NSApp
-        menu.addItem(quit)
         statusItem.menu = menu
         statusItem.isVisible = Prefs.showStatusIcon
     }
@@ -351,10 +438,141 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return item
     }
 
-    private static let recentTag = 7001
+    /// The whole menu is built each time it opens, so it always shows the current state.
+    func menuWillOpen(_ menu: NSMenu) {
+        menu.removeAllItems()
+        let target = NSWorkspace.shared.frontmostApplication
 
-    /// The five latest items sit right in the menu: one click pastes into the app in front.
-    @objc private func updateAction() {
+        let latest = store.fetch(query: "", scope: .all, limit: 5)
+        if !latest.isEmpty {
+            menu.addItem(.sectionHeader(title: "Останні — клік вставляє"))
+            for clip in latest {
+                menu.addItem(recentItem(clip, target: target))
+            }
+            menu.addItem(.separator())
+        }
+
+        menu.addItem(ActionMenuItem("Показати історію (\(Prefs.showShortcut.label))") { [weak self] in
+            self?.panel.show()
+        })
+        if !queue.isEmpty {
+            menu.addItem(ActionMenuItem("Черга: лишилось \(queue.count) · \(Prefs.queueShortcut.label) — наступне") {})
+            menu.addItem(ActionMenuItem("Скасувати чергу") { [weak self] in self?.endQueue(finished: false) })
+        }
+        if monitor.isPaused {
+            let until = panel.model.pausedUntil.map { " (до \(Self.clock.string(from: $0)))" } ?? ""
+            menu.addItem(ActionMenuItem("Запис на паузі\(until) — продовжити", symbol: "play.fill") { [weak self] in
+                self?.resume()
+            })
+        } else {
+            let pauseMenu = NSMenu()
+            for (title, minutes) in [("На 5 хвилин", 5), ("На 15 хвилин", 15), ("На годину", 60)] {
+                pauseMenu.addItem(ActionMenuItem(title) { [weak self] in self?.pause(minutes: minutes) })
+            }
+            pauseMenu.addItem(.separator())
+            pauseMenu.addItem(ActionMenuItem("Доки не продовжу") { [weak self] in self?.pause(minutes: nil) })
+            let pauseItem = NSMenuItem(title: "Пауза запису", action: nil, keyEquivalent: "")
+            pauseItem.image = NSImage(systemSymbolName: "pause", accessibilityDescription: nil)
+            pauseItem.submenu = pauseMenu
+            menu.addItem(pauseItem)
+        }
+        menu.addItem(.separator())
+
+        addUpdateItems(to: menu)
+        let settingsItem = item("Налаштування…", #selector(openSettings))
+        settingsItem.keyEquivalent = ","
+        menu.addItem(settingsItem)
+        if !Paster.hasAccess(prompt: false) {
+            menu.addItem(item("Дозволити вставку по кліку (Accessibility)…", #selector(openAccessibilitySettings)))
+        }
+        menu.addItem(.separator())
+        let quit = NSMenuItem(title: "Вийти з Bufer", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        quit.target = NSApp
+        menu.addItem(quit)
+    }
+
+    private static let clock: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm"
+        return f
+    }()
+
+    /// Size of the picture box in front of every recent item, so their text lines up.
+    private static let menuThumb = NSSize(width: 44, height: 28)
+
+    private func recentItem(_ clip: ClipItem, target: NSRunningApplication?) -> NSMenuItem {
+        let when = RelativeTime.string(clip.created)
+        let title: String
+        switch clip.kind {
+        case .image:
+            title = "Картинка · \(clip.appName ?? "") · \(when)"
+        default:
+            let line = clip.preview.replacingOccurrences(of: "\n", with: " ")
+            title = (line.count > 44 ? String(line.prefix(44)) + "…" : line)
+        }
+        let entry = ActionMenuItem(title) { [weak self] in
+            self?.execute(PasteRequest(items: [clip], plain: false), target: target)
+        }
+        if clip.kind != .image {
+            entry.toolTip = [clip.appName, when].compactMap { $0 }.joined(separator: " · ")
+        }
+        let picture = clip.kind == .image ? clip.imagePath.flatMap(Thumbnails.quick) : nil
+        entry.image = Self.menuBox(picture: picture, symbol: clip.category.symbol)
+        return entry
+    }
+
+    /// A picture fitted into a fixed box, or a symbol centred in it.
+    private static func menuBox(picture: NSImage?, symbol: String) -> NSImage {
+        let box = menuThumb
+        let image = NSImage(size: box, flipped: false) { rect in
+            if let picture, picture.size.width > 0, picture.size.height > 0 {
+                let scale = min(rect.width / picture.size.width, rect.height / picture.size.height)
+                let size = NSSize(width: picture.size.width * scale, height: picture.size.height * scale)
+                let frame = NSRect(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2,
+                                   width: size.width, height: size.height)
+                NSBezierPath(roundedRect: frame, xRadius: 3, yRadius: 3).addClip()
+                picture.draw(in: frame)
+            } else if let glyph = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
+                        .withSymbolConfiguration(.init(pointSize: 13, weight: .regular)) {
+                let tinted = NSImage(size: glyph.size, flipped: false) { r in
+                    glyph.draw(in: r)
+                    NSColor.secondaryLabelColor.set()
+                    r.fill(using: .sourceAtop)
+                    return true
+                }
+                tinted.draw(in: NSRect(x: rect.midX - glyph.size.width / 2, y: rect.midY - glyph.size.height / 2,
+                                       width: glyph.size.width, height: glyph.size.height))
+            }
+            return true
+        }
+        return image
+    }
+
+    private func addUpdateItems(to menu: NSMenu) {
+        let updater = Self.updater
+        var problem: String?
+        let title: String
+        if let release = updater.available {
+            if case .installing(let text) = updater.phase { title = text } else { title = "Оновити до \(release.version)" }
+            if case .failed(let reason) = updater.phase { problem = reason }
+        } else if let reason = updater.checkError {
+            title = "Не вдалося перевірити оновлення. Спробувати ще"
+            problem = "Причина: \(reason)"
+        } else {
+            title = updater.phase == .checking ? "Перевіряю оновлення…" : "Перевірити оновлення · \(Updater.current)"
+        }
+        let item = ActionMenuItem(title, symbol: updater.available != nil ? "arrow.down.circle" : nil) { [weak self] in
+            self?.updateAction()
+        }
+        menu.addItem(item)
+        if let problem {
+            let reason = NSMenuItem(title: problem, action: nil, keyEquivalent: "")
+            reason.isEnabled = false
+            menu.addItem(reason)
+        }
+    }
+
+    private func updateAction() {
         let updater = Self.updater
         if updater.available != nil {
             updater.install()
@@ -376,77 +594,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         alert.runModal()
     }
 
-    private func refreshUpdateItem() {
-        let updater = Self.updater
-        var problem: String?
-        if let release = updater.available {
-            switch updater.phase {
-            case .installing(let text): updateItem.title = text
-            default: updateItem.title = "⬆︎ Є оновлення — оновити до \(release.version)"
-            }
-            if case .failed(let reason) = updater.phase { problem = reason }
-        } else if let reason = updater.checkError {
-            updateItem.title = "⚠︎ Не вдалося перевірити оновлення. Спробувати ще"
-            problem = "Причина: \(reason)"
-        } else {
-            updateItem.title = updater.phase == .checking ? "Перевіряю оновлення…" : "Перевірити оновлення · \(Updater.current)"
-        }
-        updateReasonItem.title = problem ?? ""
-        updateReasonItem.isHidden = problem == nil
-    }
-
-    func menuWillOpen(_ menu: NSMenu) {
-        refreshUpdateItem()
-        pauseItem.state = monitor.isPaused ? .on : .off
-        pauseItem.title = monitor.isPaused ? "Запис на паузі — продовжити" : "Пауза запису"
-        for old in menu.items where old.tag == Self.recentTag { menu.removeItem(old) }
-        let target = NSWorkspace.shared.frontmostApplication
-        let latest = store.fetch(query: "", scope: .all, limit: 5)
-        guard !latest.isEmpty else { return }
-        var index = 0
-        func insert(_ item: NSMenuItem) {
-            item.tag = Self.recentTag
-            menu.insertItem(item, at: index)
-            index += 1
-        }
-        insert(.sectionHeader(title: "Останні — клік вставляє"))
-        for clip in latest {
-            let title: String
-            switch clip.kind {
-            case .image: title = "Знімок · \(clip.appName ?? "")"
-            default:
-                let line = clip.preview.replacingOccurrences(of: "\n", with: " ")
-                title = line.count > 46 ? String(line.prefix(46)) + "…" : line
-            }
-            let entry = ActionMenuItem(title, symbol: clip.category.symbol) { [weak self] in
-                self?.execute(PasteRequest(items: [clip], plain: false), target: target)
-            }
-            if clip.kind == .image, let thumb = clip.imagePath.flatMap(Thumbnails.quick)?.copy() as? NSImage {
-                let size = thumb.representations.first.map { CGSize(width: $0.pixelsWide, height: $0.pixelsHigh) } ?? CGSize(width: 3, height: 2)
-                thumb.size = NSSize(width: 34 * size.width / max(1, size.height), height: 34)
-                if thumb.size.width > 70 { thumb.size = NSSize(width: 70, height: 70 * size.height / max(1, size.width)) }
-                entry.image = thumb
-            }
-            insert(entry)
-        }
-        insert(.separator())
-    }
-
-    @objc private func showPanel() {
-        panel.show()
-    }
-
     @objc private func openSettings() {
         settings.show()
-    }
-
-    @objc private func togglePause() {
-        monitor.isPaused.toggle()
-        refreshStatusIcon()
-    }
-
-    func refreshStatusIcon() {
-        statusItem?.button?.image = MenuBarGlyph.image(monitor.isPaused ? .paused : .recording)
     }
 
     @objc private func openAccessibilitySettings() {
@@ -468,6 +617,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case cmd == "mark": m.markSelected(); m.move(1); m.markSelected()
         case cmd == "delete": if let item = m.selected { m.delete(item) }
         case cmd == "undo": m.undoDelete()
+        case cmd == "edit": panel.perform(.edit)
+        case cmd == "newsnippet": panel.perform(.newSnippet)
+        case cmd.hasPrefix("snippet:"):
+            let parts = cmd.dropFirst(8).split(separator: "|", maxSplits: 1).map(String.init)
+            store.addSnippet(title: parts.first ?? "", text: parts.count > 1 ? parts[1] : "")
+            m.reload()
+        case cmd == "pause5": pause(minutes: 5)
+        case cmd == "resume": resume()
+        case cmd == "queue": startQueue(m.items.prefix(3).map { $0 })
+        case cmd == "endqueue": endQueue(finished: false)
         case cmd == "lag": LagMeter.report(to: store.baseURL)
         case cmd.hasPrefix("query:"): m.query = String(cmd.dropFirst(6))
         case cmd == "scope:all": m.scope = .all
