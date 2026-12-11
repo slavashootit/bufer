@@ -18,9 +18,14 @@ if [ -n "$VERSION" ]; then
     /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$APP/Contents/Info.plist"
 fi
 
-# Ad-hoc signature: required to run on Apple Silicon. Without an Apple Developer ID
-# macOS asks once to confirm the first launch (see README).
-codesign --force --sign - "$APP"
+# Signed with "Bufer Dev" (BUFER_SIGN_IDENTITY overrides): the in-app updater installs nothing
+# else. Without an Apple Developer ID macOS still asks once to confirm the first launch (see README).
+IDENTITY="${BUFER_SIGN_IDENTITY:-}"
+if [ -z "$IDENTITY" ] && security find-certificate -c "Bufer Dev" >/dev/null 2>&1; then
+    IDENTITY="Bufer Dev"
+fi
+codesign --force --sign "${IDENTITY:--}" "$APP"
+scripts/check-release-signature.sh "$APP"
 
 ditto -c -k --keepParent "$APP" dist/Bufer.zip
 

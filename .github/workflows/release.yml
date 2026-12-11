@@ -27,6 +27,18 @@ jobs:
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
+      # The updater installs only releases signed with "Bufer Dev". Without the secrets the build
+      # below stops before anything is published.
+      - name: Signing certificate
+        env:
+          SIGN_P12: ${{ secrets.BUFER_SIGN_P12 }}
+          SIGN_PASSWORD: ${{ secrets.BUFER_SIGN_PASSWORD }}
+        run: |
+          if [ -n "$SIGN_P12" ]; then
+            ./scripts/import-signing.sh "$RUNNER_TEMP"
+            echo "BUFER_SIGN_IDENTITY=Bufer Dev" >> "$GITHUB_ENV"
+          fi
+
       - name: Build universal app
         run: scripts/package.sh "${{ steps.version.outputs.version }}"
 

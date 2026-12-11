@@ -62,6 +62,11 @@ scripts/package.sh    # універсальний Bufer.dmg у dist/
 ```
 
 ## Новий реліз
+Реліз має бути підписаний сертифікатом «Bufer Dev», інакше оновлювач його не встановить. GitHub
+підпише ним, коли в секретах репозиторію є `BUFER_SIGN_P12` (base64 від `.p12`) і
+`BUFER_SIGN_PASSWORD`; без них реліз не публікується. Без секретів: `scripts/package.sh <версія>`
+на Маку з сертифікатом, тоді `gh release create v<версія> dist/Bufer.dmg dist/Bufer.zip`.
+
 1. Підніми версію в `Info.plist` (`CFBundleShortVersionString`, наприклад `0.4`) і запуш.
 2. GitHub → **Actions → Release → Run workflow**.
 

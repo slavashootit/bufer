@@ -16,7 +16,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var pauseItem: NSMenuItem!
     private var showItem: NSMenuItem?
     private var savesSinceCleanup = 0
-    static let updater = Updater(.init(repo: "slavashootit/bufer", bundleID: "com.slava.bufer", assetSuffix: ".zip"))
+    static let updater = Updater(.init(repo: "slavashootit/bufer", bundleID: "com.slava.bufer",
+                                        // "Bufer Dev": every release zip must be signed with it.
+                                        releaseCertificates: ["818cb35a846204786d9a005e23b523e61bb96fc3"], assetSuffix: ".zip"))
     private var updateItem: NSMenuItem!
 
     func applicationDidFinishLaunching(_ notification: Notification) {
