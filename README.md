@@ -2,7 +2,7 @@
 
 Менеджер буфера обміну для macOS. Пам'ятає все, що ти копіюєш, і віддає це назад за **⌘⇧V**.
 
-### [⬇︎ Скачати Bufer для Mac](https://github.com/slavashootit/bufer/releases/latest/download/Bufer.dmg) · [Сайт з демо](https://slavashootit.github.io/bufer/)
+### [⬇︎ Скачати Bufer для Mac](https://github.com/slavashootit/bufer/releases/latest/download/Bufer.dmg) · [Сайт з демо](https://slavashootit.github.io/bufer/) · [English](https://slavashootit.github.io/bufer/en/)
 
 Або одною командою в Терміналі (ставить і оновлює, без попередження macOS):
 ```bash

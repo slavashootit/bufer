@@ -1,0 +1,511 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bufer — clipboard history for Mac</title>
+<meta name="description" content="Bufer remembers everything you copy and hands it back with ⌘⇧V. Templates, Paste as, a paste queue, search that reads text in screenshots. Free, and it stays on your Mac.">
+<meta name="theme-color" content="#f6f6f8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e0e11" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="../img/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../img/apple-touch-icon.png">
+<link rel="stylesheet" href="../style.css">
+<link rel="alternate" hreflang="uk" href="https://slavashootit.github.io/bufer/">
+<link rel="alternate" hreflang="en" href="https://slavashootit.github.io/bufer/en/">
+<link rel="alternate" hreflang="x-default" href="https://slavashootit.github.io/bufer/">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header>
+  <div class="wrap">
+    <a class="logo" href="#"><img src="../img/icon.svg" alt="" width="30" height="30">Bufer</a>
+    <nav aria-label="Sections">
+      <a href="#demo">Demo</a>
+      <a href="#features">Features</a>
+      <a href="#keys">Shortcuts</a>
+      <a href="#install">Install</a>
+      <a href="https://github.com/slavashootit/bufer">GitHub</a>
+    </nav>
+    <a class="lang-switch" href="../" lang="uk" hreflang="uk" aria-label="Українська версія"><span>UA</span><span aria-current="true">EN</span></a>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero">
+    <div class="wrap">
+      <img class="hero-icon" src="../img/icon.svg" alt="Bufer icon" width="104" height="104">
+      <span class="badge"><span class="dot"></span><span id="version">Free · macOS 14+</span></span>
+      <h1>Everything you copied, <span class="grad">right at hand</span></h1>
+      <p class="lead">Bufer keeps the text, links, images and files you copy and gives them back with <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>V</kbd>. Click to paste, or drag with the mouse. Search even finds text inside screenshots.</p>
+
+      <div class="cta">
+        <a class="btn" href="https://github.com/slavashootit/bufer/releases/latest/download/Bufer.dmg">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+          Download for Mac
+        </a>
+        <span class="meta" id="dl-meta">Apple Silicon and Intel · .dmg</span>
+        <span class="or">or one command in Terminal</span>
+        <div class="term">
+          <span class="prompt" aria-hidden="true">$</span>
+          <code id="cmd">curl -fsSL https://raw.githubusercontent.com/slavashootit/bufer/main/install.sh | bash</code>
+          <button class="copy" data-copy="cmd" type="button">Copy</button>
+        </div>
+        <span class="meta">The app’s interface is in Ukrainian for now, but the shortcuts and the paste window work the same in any language.</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="new" aria-labelledby="new-h">
+    <div class="wrap">
+      <div class="new-box">
+        <span class="new-tag" id="new-h">New in 0.6</span>
+        <ul>
+          <li>scroll the whole history</li>
+          <li>20,000 text entries</li>
+          <li>templates</li>
+          <li>Paste as</li>
+          <li>edit before pasting</li>
+          <li>⌃⌘V queue</li>
+          <li>pause recording</li>
+          <li>undo delete</li>
+          <li>images without lag</li>
+          <li>new icon</li>
+        </ul>
+        <span class="more">Already have Bufer? The update is in the menu bar icon’s menu. <a href="https://github.com/slavashootit/bufer/releases/tag/v0.6">What changed</a></span>
+      </div>
+    </div>
+  </section>
+
+  <section class="demo-section" id="demo" aria-labelledby="demo-h">
+    <div class="wrap">
+      <h2 class="sr" id="demo-h">Demo</h2>
+      <p class="demo-hint">Try it right here: search, switch sections, move with ↑↓ and press ↩. The buttons at the bottom do what they do in the app. The demo is in English so it’s easy to follow; the app’s own labels are Ukrainian.</p>
+      <div class="panel" id="panel">
+        <aside class="side" aria-label="History sections">
+          <div class="side-scroll" id="side"></div>
+          <div class="rec" id="rec"><span class="led"></span><span id="rec-text">Recording</span><button type="button" id="rec-btn">Pause</button></div>
+        </aside>
+        <div class="main">
+          <div class="search">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input id="q" placeholder="Search history" aria-label="Search history" autocomplete="off" spellcheck="false">
+          </div>
+          <div class="list" id="list" tabindex="0" role="listbox" aria-label="Clipboard history"></div>
+          <div class="bar" id="bar"></div>
+        </div>
+        <div class="toast" id="toast" role="status" aria-live="polite"><span id="toast-text"></span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="features" id="features">
+    <div class="wrap">
+      <h2>What it does</h2>
+      <p class="sublead">The best bits of PasteNow, Pasta, Paste and Maccy in one small app.</p>
+      <div class="grid">
+        <div class="card"><div class="emoji">⚡️</div><h3>One click to paste</h3><p>Pick an entry and it lands where your cursor is. No extra ⌘V.</p></div>
+        <div class="card"><div class="emoji">🖱</div><h3>Hold and drag</h3><p>Hold ⌘⇧V and drag text, an image or a file into any field. Several at once works too.</p></div>
+        <div class="card"><div class="emoji">⭐️</div><h3>Templates</h3><p>For the text you paste every day. <code>{дата}</code> (date), <code>{час}</code> (time) and <code>{буфер}</code> (clipboard) get filled in as you paste.</p></div>
+        <div class="card"><div class="emoji">🪄</div><h3>Paste as</h3><p>Tidy spaces, one line, upper or lower case, links with the tracking tags stripped.</p></div>
+        <div class="card"><div class="emoji">✏️</div><h3>Edit before pasting</h3><p>⌘E opens the entry for editing. Fix it, paste it, and the original stays in history untouched.</p></div>
+        <div class="card"><div class="emoji">🔢</div><h3>Paste queue</h3><p>Select a few entries and start a queue. Each ⌃⌘V pastes the next one, which is handy for filling in forms.</p></div>
+        <div class="card"><div class="emoji">🔎</div><h3>Search in screenshots</h3><p>Bufer reads the text on images you copy, so search finds them too. Type several words and it matches all of them.</p></div>
+        <div class="card"><div class="emoji">📚</div><h3>All of your history</h3><p>Up to 20,000 text entries. Images stay for a month, and you can change that. Scroll all the way back, not just the last 300.</p></div>
+        <div class="card"><div class="emoji">🖼</div><h3>Images without lag</h3><p>Thumbnails are made in the background, so the Images section opens instantly. Shots from <a href="https://slavashootit.github.io/kadr/">Kadr</a> don’t take up space twice.</p></div>
+        <div class="card"><div class="emoji">⏸</div><h3>Pause recording</h3><p>For 5 or 15 minutes, an hour, or until you resume. The menu bar icon turns grey meanwhile.</p></div>
+        <div class="card"><div class="emoji">↩️</div><h3>Undo delete</h3><p>Deleted the wrong thing? ⌘Z brings it back. Pinned entries never expire.</p></div>
+        <div class="card"><div class="emoji">🔒</div><h3>Private</h3><p>Everything stays on your Mac. Passwords from 1Password, Bitwarden, Keychain and Passwords are never saved, and you can exclude any app.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="shot" aria-labelledby="shot-h">
+    <div class="wrap shot-grid">
+      <figure>
+        <img src="../img/templates.webp" width="1200" height="882" loading="lazy" alt="Bufer window with Ukrainian labels: the Templates section with two templates and buttons for Paste, Paste as, Edit, New template and Delete">
+        <figcaption>The real Bufer 0.6 window, Templates section. The labels are in Ukrainian.</figcaption>
+      </figure>
+      <div>
+        <h2 id="shot-h">Labelled buttons instead of guesswork</h2>
+        <p>The bottom of the window shows what you can do with the selected entry: paste it, paste as plain text, Paste as, edit, pin, delete. The shortcuts are all still there, you just don’t have to remember them.</p>
+        <p>On the left are the sections: pinned, templates, entry types and the apps you copied from. At the bottom you’ll find the recording pause and settings.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="keys" id="keys">
+    <div class="wrap">
+      <h2>Shortcuts</h2>
+      <p class="sublead">You can do everything from the keyboard; the mouse is optional. The main shortcuts can be changed in settings.</p>
+      <table class="ktable">
+        <tr><td><kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>V</kbd></td><td>Press to open history. Hold to drag entries out.</td></tr>
+        <tr><td><kbd>⌘</kbd> <kbd>⌥</kbd> <kbd>⇧</kbd> <kbd>V</kbd></td><td>Paste the latest entry as plain text, no window</td></tr>
+        <tr><td><kbd>⌃</kbd> <kbd>⌘</kbd> <kbd>V</kbd></td><td>Next entry from the queue (while a queue is waiting)</td></tr>
+        <tr><td><kbd>↩</kbd> or click</td><td>Paste</td></tr>
+        <tr><td><kbd>⌥</kbd> <kbd>↩</kbd></td><td>Paste as plain text</td></tr>
+        <tr><td><kbd>⇧</kbd> click</td><td>Select several; ↩ pastes them all</td></tr>
+        <tr><td><kbd>Space</kbd></td><td>Preview the full entry</td></tr>
+        <tr><td><kbd>⇥</kbd></td><td>Next sidebar section</td></tr>
+        <tr><td><kbd>⌘</kbd> <kbd>1</kbd>…<kbd>9</kbd></td><td>Paste entry 1–9</td></tr>
+        <tr><td><kbd>⌘</kbd> <kbd>E</kbd></td><td>Edit before pasting</td></tr>
+        <tr><td><kbd>⌘</kbd> <kbd>N</kbd></td><td>New template</td></tr>
+        <tr><td><kbd>⌘</kbd> <kbd>P</kbd></td><td>Pin</td></tr>
+        <tr><td><kbd>⌘</kbd> <kbd>⌫</kbd> · <kbd>⌘</kbd> <kbd>Z</kbd></td><td>Delete · undo delete</td></tr>
+        <tr><td><kbd>⌘</kbd> <kbd>,</kbd></td><td>Settings</td></tr>
+      </table>
+    </div>
+  </section>
+
+  <section class="install" id="install">
+    <div class="wrap">
+      <h2>Install</h2>
+      <p class="sublead">Quickest is the Terminal command above. Or by hand:</p>
+      <div class="steps">
+        <div class="step"><div><h3>Download and drag</h3><p>Open <code>Bufer.dmg</code> and drag Bufer into Applications.</p></div></div>
+        <div class="step"><div><h3>First launch</h3><p>Bufer isn’t signed with a paid Apple certificate, so macOS will warn you. Go to System Settings → Privacy &amp; Security and click <b>Open Anyway</b>. You only do this once. The Terminal command skips this step.</p></div></div>
+        <div class="step"><div><h3>Allow Accessibility</h3><p>When Bufer asks, switch it on in Privacy &amp; Security → Accessibility. That’s what lets a click on an entry paste it straight away.</p></div></div>
+        <div class="step"><div><h3>Press ⌘⇧V</h3><p>Copy anything and open your history. Settings are under ⌘, in the history window.</p></div></div>
+      </div>
+      <p class="note">Bufer updates itself: when a new version is out, an update button shows up in the menu bar icon’s menu and in the history window.</p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Bufer · open source · your data stays on your Mac</span>
+    <span><a href="https://github.com/slavashootit/bufer">GitHub</a> · <a href="https://github.com/slavashootit/bufer/releases">All releases</a></span>
+  </div>
+</footer>
+
+<script>
+  // Copy buttons
+  document.querySelectorAll(".copy").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      const text = document.getElementById(btn.dataset.copy).textContent;
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch (e) {
+        const r = document.createRange();
+        r.selectNodeContents(document.getElementById(btn.dataset.copy));
+        const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+        document.execCommand("copy");
+      }
+      btn.textContent = "Copied ✓";
+      btn.classList.add("done");
+      setTimeout(() => { btn.textContent = "Copy"; btn.classList.remove("done"); }, 1800);
+    });
+  });
+
+  // Latest version and size from GitHub
+  fetch("https://api.github.com/repos/slavashootit/bufer/releases/latest")
+    .then(r => r.ok ? r.json() : null)
+    .then(rel => {
+      if (!rel) return;
+      document.getElementById("version").textContent = `Version ${rel.tag_name.replace(/^v/, "")} · free · macOS 14+`;
+      const dmg = (rel.assets || []).find(a => a.name === "Bufer.dmg");
+      if (dmg) {
+        const mb = (dmg.size / 1048576).toFixed(1);
+        document.getElementById("dl-meta").textContent = `Apple Silicon and Intel · .dmg · ${mb} MB`;
+      }
+    })
+    .catch(() => {});
+
+  // ---------- Interactive demo of the Bufer 0.6 window ----------
+  // Labels are translated for this page; the real app is in Ukrainian.
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const apps = {
+    claude: { name: "Claude", color: "#d97757", letter: "C" },
+    chrome: { name: "Chrome", color: "#4285f4", letter: "G" },
+    telegram: { name: "Telegram", color: "#2aabee", letter: "T" },
+    kadr: { name: "Kadr", color: "#3b82f6", letter: "K" },
+    preview: { name: "Preview", color: "#8e7cf0", letter: "P" },
+    finder: { name: "Finder", color: "#1e90ff", letter: "F" },
+  };
+  let items = [
+    { id: 1, type: "text", app: "claude", text: "cinematic slow push-in, golden hour backlight, shallow depth of field, 35mm film grain", time: "just now", pinned: true },
+    { id: 2, type: "link", app: "chrome", text: "https://higgsfield.ai/motion?utm_source=newsletter&utm_medium=email", title: "Higgsfield — Motion presets", time: "2 min" },
+    { id: 3, type: "color", app: "preview", text: "#F472B6", time: "5 min" },
+    { id: 4, type: "image", app: "kadr", text: "Shoot budget", time: "12 min", ocr: "shoot budget 3 days 2 locations camera operator lighting edit" },
+    { id: 5, type: "text", app: "telegram", text: "Hi!   Here's the brief for the video:\n15 seconds, vertical,\nout on Friday.", time: "20 min" },
+    { id: 6, type: "file", app: "finder", text: "final_cut_v3.mp4", time: "1 h" },
+    { id: 7, type: "text", app: "claude", text: "energetic electronic phonk-house, 128 BPM, punchy four-on-the-floor kick", time: "1 h", pinned: true },
+    { id: 8, type: "color", app: "preview", text: "#DB2777", time: "2 h" },
+    { id: 9, type: "link", app: "chrome", text: "https://github.com/slavashootit/bufer", title: "Bufer — clipboard history for Mac", time: "3 h" },
+    { id: 10, type: "snippet", title: "Daily report", text: "Report {дата}, {час}: {буфер}" },
+    { id: 11, type: "snippet", title: "Email sign-off", text: "Thanks! Have a good day.\n{дата}" },
+  ];
+  const types = { text: ["Text", "≡"], link: ["Links", "🔗"], image: ["Images", "🖼"], file: ["Files", "📄"], color: ["Colors", "🎨"] };
+  const transforms = [
+    ["Tidy spaces", t => t.replace(/[ \t]+/g, " ").replace(/ *\n */g, "\n").trim()],
+    ["One line", t => t.split(/\n+/).map(s => s.trim()).filter(Boolean).join(" ")],
+    ["UPPERCASE", t => t.toLocaleUpperCase("en")],
+    ["lowercase", t => t.toLocaleLowerCase("en")],
+    ["Capitalize Each Word", t => t.toLocaleLowerCase("en").replace(/(^|\s)(\S)/g, (m, a, b) => a + b.toLocaleUpperCase("en"))],
+    ["Link without tracking tags", t => t.replace(/([?&])(utm_[^=&]+|fbclid|gclid)=[^&]*/g, "$1").replace(/[?&]+$/, "").replace(/\?&/, "?")],
+  ];
+
+  let scope = "all", query = "", sel = 0, visible = [], editing = null, paused = false, lastDeleted = null;
+  const side = document.getElementById("side");
+  const list = document.getElementById("list");
+  const bar = document.getElementById("bar");
+  const q = document.getElementById("q");
+  const toast = document.getElementById("toast");
+  const toastText = document.getElementById("toast-text");
+  const panel = document.getElementById("panel");
+
+  const isHistory = it => it.type !== "snippet";
+  function matches(it) {
+    if (scope === "snippets") { if (it.type !== "snippet") return false; }
+    else if (!isHistory(it)) return false;
+    if (scope === "pinned" && !it.pinned) return false;
+    if (scope.startsWith("type:") && it.type !== scope.slice(5)) return false;
+    if (scope.startsWith("app:") && it.app !== scope.slice(4)) return false;
+    const hay = [it.text, it.title, it.ocr, it.app && apps[it.app].name].join(" ").toLowerCase();
+    return query.toLowerCase().split(/\s+/).filter(Boolean).every(w => hay.includes(w));
+  }
+
+  function scopeButton(id, icon, label, count) {
+    return `<button type="button" class="scope ${scope === id ? "on" : ""}" data-scope="${id}" aria-pressed="${scope === id}"><span class="ic" aria-hidden="true">${icon}</span>${label}${count != null ? `<span class="n">${count}</span>` : ""}</button>`;
+  }
+
+  function renderSide() {
+    const hist = items.filter(isHistory);
+    let html = scopeButton("all", "🗃", "All")
+      + scopeButton("pinned", "📌", "Pinned", hist.filter(i => i.pinned).length)
+      + scopeButton("snippets", "☆", "Templates", items.filter(i => i.type === "snippet").length);
+    html += "<h4>TYPES</h4>";
+    for (const [t, [label, icon]] of Object.entries(types)) {
+      const n = hist.filter(i => i.type === t).length;
+      if (n) html += scopeButton("type:" + t, icon, label, n);
+    }
+    html += "<h4>APPS</h4>";
+    for (const [id, a] of Object.entries(apps)) {
+      const n = hist.filter(i => i.app === id).length;
+      if (n) html += scopeButton("app:" + id, `<span class="app" style="background:${a.color};width:16px;height:16px;font-size:9px">${a.letter}</span>`, a.name, n);
+    }
+    side.innerHTML = html;
+  }
+
+  function rowContent(it) {
+    if (editing === it.id) return `<textarea class="editor" id="editor" aria-label="Edit before pasting">${esc(it.text)}</textarea>`;
+    switch (it.type) {
+      case "link": return `<div class="title">${esc(it.title)}</div><div class="url">${esc(it.text)}</div>`;
+      case "color": return `<div class="txt"><span class="swatch" style="background:${it.text}"></span><code>${it.text}</code></div>`;
+      case "image": return `<div class="thumb" aria-label="Screenshot: shoot budget"><b>Shoot budget</b>Operator + camera<i>3 days</i><br>Lighting, 2 kits<i>3 days</i><br>Location: warehouse<i>1 day</i><br>Edit and grade<i>5 days</i></div>`;
+      case "file": return `<div class="txt">📄 ${esc(it.text)}</div>`;
+      case "snippet": return `<div class="title">${esc(it.title)}</div><div class="txt">${esc(it.text)}</div>`;
+      default: return `<div class="txt">${esc(it.text)}</div>`;
+    }
+  }
+
+  function subline(it) {
+    if (it.type === "snippet") return "Template · with placeholders";
+    const parts = [apps[it.app].name];
+    if (it.type === "text") parts.push(it.text.length + " chars");
+    if (it.type === "link") parts.push(new URL(it.text).host);
+    if (it.type === "image") parts.push("1440×900", "has text");
+    parts.push(it.time);
+    return parts.join(" · ");
+  }
+
+  function renderList() {
+    visible = items.filter(matches);
+    if (sel >= visible.length) sel = Math.max(0, visible.length - 1);
+    if (!visible.length) {
+      list.innerHTML = `<div class="empty">${scope === "snippets" ? "No templates yet" : "Nothing found"}</div>`;
+    } else {
+      list.innerHTML = visible.map((it, i) => `
+        <div class="row ${i === sel ? "sel" : ""}" data-i="${i}" role="option" aria-selected="${i === sel}">
+          ${it.type === "snippet" ? `<span class="app star" aria-hidden="true">★</span>` : `<span class="app" style="background:${apps[it.app].color}" aria-hidden="true">${apps[it.app].letter}</span>`}
+          <div class="body">${rowContent(it)}<div class="sub">${subline(it)}</div></div>
+          <span class="key">${it.pinned ? "📌<br>" : ""}${i < 9 ? "⌘" + (i + 1) : ""}</span>
+        </div>`).join("");
+      const el = list.querySelector(".row.sel");
+      // Scroll only the list, never the page or the panel.
+      if (el) {
+        if (el.offsetTop < list.scrollTop) list.scrollTop = el.offsetTop - 6;
+        else if (el.offsetTop + el.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = el.offsetTop + el.offsetHeight - list.clientHeight + 6;
+      }
+    }
+    renderBar();
+  }
+
+  function renderBar() {
+    const it = visible[sel];
+    let html = "";
+    if (editing && it && editing === it.id) {
+      html = `<button type="button" class="bb prime" data-act="paste-edit">Paste ↩</button><span class="sp"></span><button type="button" class="bb" data-act="cancel-edit">Cancel</button>`;
+    } else if (it) {
+      html += `<button type="button" class="bb prime" data-act="paste">Paste ↩</button>`;
+      if (it.type === "text" || it.type === "link" || it.type === "snippet") {
+        if (it.type !== "snippet") html += `<button type="button" class="bb ghost opt1" data-act="plain">Plain text</button>`;
+        html += `<button type="button" class="bb ghost" data-act="as" aria-haspopup="menu">🪄 Paste as ▾</button>`;
+        html += `<button type="button" class="bb opt2" data-act="edit">✎ Edit</button>`;
+      }
+      html += `<span class="sp"></span>`;
+      if (it.type === "snippet") html += `<button type="button" class="bb opt2" data-act="new">＋ New template</button>`;
+      else html += `<button type="button" class="bb" data-act="pin" title="⌘P">${it.pinned ? "Unpin" : `📌<span class="lbl"> Pin</span>`}</button>`;
+      html += `<button type="button" class="bb" data-act="delete" title="⌘⌫" aria-label="Delete">🗑<span class="lbl"> Delete</span></button>`;
+    } else {
+      html = `<span class="hint">⇧click to select several · Space to preview · ⇥ for sections</span>`;
+    }
+    bar.innerHTML = html;
+  }
+
+  function show(msg, action) {
+    toastText.textContent = msg;
+    toast.querySelector("button")?.remove();
+    if (action) {
+      const b = document.createElement("button");
+      b.type = "button"; b.textContent = action.title;
+      b.addEventListener("click", () => { action.run(); toast.classList.remove("show"); });
+      toast.appendChild(b);
+    }
+    toast.classList.add("show");
+    clearTimeout(show.t);
+    show.t = setTimeout(() => toast.classList.remove("show"), action ? 4000 : 1800);
+  }
+
+  // Same date and time format the app uses: 11.12.2026, 09:05
+  function fill(text) {
+    const d = new Date();
+    const clip = items.find(i => i.type === "text");
+    return text.replace(/\{дата\}/g, d.toLocaleDateString("uk-UA"))
+      .replace(/\{час\}/g, d.toLocaleTimeString("uk-UA", { hour: "2-digit", minute: "2-digit" }))
+      .replace(/\{буфер\}/g, clip ? clip.text.slice(0, 40) + "…" : "");
+  }
+
+  const what = { text: "Text", link: "Link", color: "Color", image: "Image", file: "File", snippet: "Template" };
+  function paste(i, plain) {
+    const it = visible[i];
+    if (!it) return;
+    if (it.type === "snippet") return show(`Pasted: ${fill(it.text).replace(/\n/g, " ")}`);
+    show(`${what[it.type]} pasted${plain ? " as plain text" : ""} ✓`);
+  }
+
+  function closeMenu() { panel.querySelector(".menu")?.remove(); }
+  function openAsMenu(btn) {
+    closeMenu();
+    const it = visible[sel];
+    const m = document.createElement("div");
+    m.className = "menu"; m.setAttribute("role", "menu");
+    m.innerHTML = transforms.map(([t], k) => `<button type="button" role="menuitem" data-k="${k}">${t}</button>`).join("");
+    panel.appendChild(m);
+    const pr = panel.getBoundingClientRect(), br = btn.getBoundingClientRect();
+    m.style.left = Math.min(br.left - pr.left, pr.width - 250) + "px";
+    m.style.bottom = (pr.bottom - br.top + 6) + "px";
+    m.querySelector("button").focus();
+    m.addEventListener("click", e => {
+      const b = e.target.closest("button"); if (!b) return;
+      const [title, fn] = transforms[+b.dataset.k];
+      const src = it.type === "snippet" ? fill(it.text) : it.text;
+      closeMenu();
+      show(`Pasted: ${fn(src).replace(/\n/g, "⏎")}`);
+      list.focus();
+    });
+    m.addEventListener("keydown", e => {
+      const bs = [...m.querySelectorAll("button")], k = bs.indexOf(document.activeElement);
+      if (e.key === "ArrowDown") { bs[(k + 1) % bs.length].focus(); e.preventDefault(); }
+      else if (e.key === "ArrowUp") { bs[(k - 1 + bs.length) % bs.length].focus(); e.preventDefault(); }
+      else if (e.key === "Escape") { closeMenu(); btn.focus(); e.stopPropagation(); }
+    });
+  }
+
+  function startEdit() {
+    const it = visible[sel]; if (!it) return;
+    editing = it.id; renderList();
+    const ed = document.getElementById("editor"); ed.focus(); ed.setSelectionRange(ed.value.length, ed.value.length);
+  }
+  function finishEdit(doPaste) {
+    const ed = document.getElementById("editor");
+    const val = ed ? ed.value : "";
+    editing = null; renderList(); list.focus();
+    if (doPaste) show(`Pasted the edited text: ${val.replace(/\n/g, " ").slice(0, 60)} · the original stays in history`);
+  }
+
+  function remove() {
+    const it = visible[sel]; if (!it) return;
+    const idx = items.indexOf(it);
+    items.splice(idx, 1); lastDeleted = { it, idx };
+    renderSide(); renderList();
+    show(`${what[it.type]} deleted`, { title: "Undo ⌘Z", run: undo });
+  }
+  function undo() {
+    if (!lastDeleted) return;
+    items.splice(lastDeleted.idx, 0, lastDeleted.it); lastDeleted = null;
+    renderSide(); renderList(); show("Restored ✓");
+  }
+
+  bar.addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    const it = visible[sel];
+    switch (b.dataset.act) {
+      case "paste": paste(sel, false); break;
+      case "plain": paste(sel, true); break;
+      case "as": openAsMenu(b); break;
+      case "edit": startEdit(); break;
+      case "paste-edit": finishEdit(true); break;
+      case "cancel-edit": finishEdit(false); break;
+      case "pin": it.pinned = !it.pinned; renderSide(); renderList(); show(it.pinned ? "Pinned: it won’t expire" : "Unpinned"); break;
+      case "delete": remove(); break;
+      case "new": show("In the app, this opens a new template (⌘N)"); break;
+    }
+  });
+
+  side.addEventListener("click", e => {
+    const b = e.target.closest(".scope");
+    if (!b) return;
+    scope = b.dataset.scope; sel = 0; editing = null;
+    q.placeholder = scope === "snippets" ? "Search templates" : "Search history";
+    renderSide(); renderList();
+  });
+  list.addEventListener("click", e => {
+    if (e.target.closest(".editor")) return;
+    const r = e.target.closest(".row");
+    if (!r) return;
+    sel = +r.dataset.i; editing = null;
+    renderList();
+    paste(sel, e.altKey);
+  });
+  q.addEventListener("input", () => { query = q.value; sel = 0; editing = null; renderList(); });
+
+  document.getElementById("rec-btn").addEventListener("click", () => {
+    paused = !paused;
+    document.getElementById("rec").classList.toggle("paused", paused);
+    document.getElementById("rec-text").textContent = paused ? "Paused, 15 min" : "Recording";
+    document.getElementById("rec-btn").textContent = paused ? "Resume" : "Pause";
+    show(paused ? "New copies won’t be saved for 15 minutes" : "Recording resumed");
+  });
+
+  document.addEventListener("click", e => { if (!e.target.closest(".menu") && !e.target.closest("[data-act=as]")) closeMenu(); });
+
+  panel.addEventListener("keydown", e => {
+    if (e.target.closest(".menu")) return;
+    if (editing) {
+      if (e.key === "Escape") { finishEdit(false); e.preventDefault(); }
+      else if (e.key === "Enter" && !e.shiftKey) { finishEdit(true); e.preventDefault(); }
+      return;
+    }
+    const inSearch = e.target === q;
+    if (e.key === "ArrowDown") { sel = Math.min(sel + 1, visible.length - 1); renderList(); e.preventDefault(); }
+    else if (e.key === "ArrowUp") { sel = Math.max(sel - 1, 0); renderList(); e.preventDefault(); }
+    else if (e.key === "Enter" && (inSearch || e.target === list)) { paste(sel, e.altKey); e.preventDefault(); }
+    else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "e") { startEdit(); e.preventDefault(); }
+    else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z" && !inSearch && lastDeleted) { undo(); e.preventDefault(); }
+    else if ((e.metaKey || e.ctrlKey) && e.key === "Backspace" && !inSearch) { remove(); e.preventDefault(); }
+    else if (e.key === "Tab" && (inSearch || e.target === list)) {
+      const ids = [...side.querySelectorAll(".scope")].map(b => b.dataset.scope);
+      const i = ids.indexOf(scope);
+      scope = ids[(i + (e.shiftKey ? -1 : 1) + ids.length) % ids.length]; sel = 0;
+      q.placeholder = scope === "snippets" ? "Search templates" : "Search history";
+      renderSide(); renderList(); e.preventDefault();
+    }
+  });
+
+  renderSide();
+  renderList();
+</script>
+</body>
+</html>
