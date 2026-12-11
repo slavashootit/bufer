@@ -20,6 +20,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                         // "Bufer Dev": every release zip must be signed with it.
                                         releaseCertificates: ["818cb35a846204786d9a005e23b523e61bb96fc3"], assetSuffix: ".zip"))
     private var updateItem: NSMenuItem!
+    /// Why the last update check or install failed, under `updateItem`.
+    private let updateReasonItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         do {
@@ -55,6 +57,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         setUpStatusItem()
         registerHotKeys(warnIfTaken: true)
         _ = Paster.hasAccess(prompt: true)
+        Self.updater.onInstallFailed = { [weak self] release, reason in
+            self?.showUpdateProblem("Bufer \(release.version) не встановився", reason)
+        }
         Self.updater.start()
 
         // Kadr's menu has an "Історія буфера" item that opens this panel.
@@ -293,6 +298,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
         updateItem = item("Перевірити оновлення", #selector(updateAction))
         menu.addItem(updateItem)
+        updateReasonItem.isHidden = true
+        menu.addItem(updateReasonItem)
         let settingsItem = item("Налаштування…", #selector(openSettings))
         settingsItem.keyEquivalent = ","
         menu.addItem(settingsItem)
@@ -323,20 +330,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// The five latest items sit right in the menu: one click pastes into the app in front.
     @objc private func updateAction() {
         let updater = Self.updater
-        if updater.available != nil { updater.install() } else { Task { await updater.check() } }
+        if updater.available != nil {
+            updater.install()
+            return
+        }
+        // The menu closes on click: say so now if the check the user asked for fails.
+        Task {
+            await updater.check()
+            if let reason = updater.checkError { showUpdateProblem("Не вдалося перевірити оновлення", "Причина: \(reason)") }
+        }
+    }
+
+    private func showUpdateProblem(_ title: String, _ text: String) {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = title
+        alert.informativeText = text
+        NSApp.activate()
+        alert.runModal()
     }
 
     private func refreshUpdateItem() {
         let updater = Self.updater
+        var problem: String?
         if let release = updater.available {
             switch updater.phase {
             case .installing(let text): updateItem.title = text
-            case .failed(let text): updateItem.title = "Оновити до \(release.version) (минулого разу: \(text))"
             default: updateItem.title = "⬆︎ Є оновлення — оновити до \(release.version)"
             }
+            if case .failed(let reason) = updater.phase { problem = reason }
+        } else if let reason = updater.checkError {
+            updateItem.title = "⚠︎ Не вдалося перевірити оновлення. Спробувати ще"
+            problem = "Причина: \(reason)"
         } else {
             updateItem.title = updater.phase == .checking ? "Перевіряю оновлення…" : "Перевірити оновлення · \(Updater.current)"
         }
+        updateReasonItem.title = problem ?? ""
+        updateReasonItem.isHidden = problem == nil
     }
 
     func menuWillOpen(_ menu: NSMenu) {

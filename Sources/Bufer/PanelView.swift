@@ -537,7 +537,8 @@ struct UpdateButton: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(title(release.version)).fontWeight(.semibold)
                         if case .failed(let text) = updater.phase {
-                            Text(text).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                            Text(text).font(.caption).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     Spacer()
@@ -548,6 +549,24 @@ struct UpdateButton: View {
             }
             .buttonStyle(.plain)
             .disabled(isInstalling)
+        } else if let reason = updater.checkError {
+            Divider()
+            Button(action: { Task { await updater.check() } }) {
+                HStack(spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Оновлення не перевірено").fontWeight(.semibold)
+                        Text("Причина: \(reason). Натисни, щоб спробувати ще.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    Spacer()
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
         }
     }
 
