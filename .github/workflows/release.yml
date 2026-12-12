@@ -1,12 +1,13 @@
 name: Release
 
 # Builds Bufer on a GitHub Mac and publishes a release with Bufer.dmg.
-# Start it from Actions → Release → Run workflow (version comes from Info.plist),
-# or push a tag like v0.4.0.
+# Start it by hand: Actions → Release → Run workflow (version comes from Info.plist).
+# It needs the secrets BUFER_SIGN_P12 and BUFER_SIGN_PASSWORD: without them the build stops at the signature
+# check. There are no secrets at the moment, so releases are built on the Mac with "Bufer Dev" and published
+# with `gh release create` (see README, "Новий реліз"). That is why a pushed tag does not start this workflow:
+# it would only fail.
 on:
   workflow_dispatch:
-  push:
-    tags: ["v*"]
 
 permissions:
   contents: write

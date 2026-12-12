@@ -75,13 +75,13 @@ scripts/test-copy.sh stop       # прибрати її разом з усіма
 Іконка: `assets/AppIcon.svg` → `Resources/AppIcon.icns` (команди — у коментарі в SVG).
 
 ## Новий реліз
-Реліз має бути підписаний сертифікатом «Bufer Dev», інакше оновлювач його не встановить. GitHub
-підпише ним, коли в секретах репозиторію є `BUFER_SIGN_P12` (base64 від `.p12`) і
-`BUFER_SIGN_PASSWORD`; без них реліз не публікується. Без секретів: `scripts/package.sh <версія>`
-на Маку з сертифікатом, тоді `gh release create v<версія> dist/Bufer.dmg dist/Bufer.zip`.
+Реліз має бути підписаний сертифікатом «Bufer Dev», інакше оновлювач його не встановить. Цей сертифікат лежить
+на Маку автора, а в секретах репозиторію на GitHub його немає, тому реліз збирається й викладається звідти:
 
-1. Підніми версію в `Info.plist` (`CFBundleShortVersionString`, наприклад `0.4`) і запуш.
-2. GitHub → **Actions → Release → Run workflow**.
+1. Підніми версію в `Info.plist` (`CFBundleShortVersionString`, наприклад `0.7`) і запуш у `main`.
+2. `scripts/package.sh <версія>` на Маку з сертифікатом «Bufer Dev» (збирає універсальну програму й перевіряє підпис).
+3. `gh release create v<версія> dist/Bufer.dmg dist/Bufer.zip --title "Bufer <версія>" --notes-file RELEASE_NOTES.md`.
 
-GitHub сам збере Bufer на своєму Маці й викладе `Bufer.dmg` у Releases. Посилання «Скачати»
-вгорі завжди веде на останню версію. Можна й тегом: `git tag v0.4 && git push origin v0.4`.
+Посилання «Скачати» вгорі завжди веде на останню версію. GitHub може збирати реліз і сам (**Actions → Release →
+Run workflow**), але лише коли в секретах є `BUFER_SIGN_P12` (base64 від `.p12`) і `BUFER_SIGN_PASSWORD`; зараз їх
+немає. Тому теґ `v*` збірку не запускає: вона б лише завершилась помилкою.
