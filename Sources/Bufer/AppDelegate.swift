@@ -61,7 +61,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         setUpSettings()
         setUpStatusItem()
         registerHotKeys(warnIfTaken: true)
-        _ = Paster.hasAccess(prompt: true)
+        askForAccessAtStart()
         Self.updater.onInstallFailed = { [weak self] release, reason in
             self?.showUpdateProblem("Bufer \(release.version) не встановився", reason)
         }
@@ -334,11 +334,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         monitor.skipCurrentChange()
         for item in request.items { store.touch(item.id) }
         guard request.pasteAfter else { return }
-        let trusted = Paster.hasAccess(prompt: false)
-        Log.info("paste \(request.items.count) item(s), plain \(request.plain), accessibility \(trusted ? "yes" : "no"), target \(target?.bundleIdentifier ?? "none")")
-        // Without Accessibility the item is just copied; ⌘V by hand still works.
-        guard trusted else {
-            warnNoAccessibility()
+        let access = AppControl.access
+        let front = target ?? NSWorkspace.shared.frontmostApplication
+        let allowed = access == .allApps || AppControl.reaches(front?.bundleIdentifier)
+        Log.info("paste \(request.items.count) item(s), plain \(request.plain), access \(access), allowed \(allowed), target \(target?.bundleIdentifier ?? "none")")
+        // Without the permission the item is just copied; ⌘V by hand still works.
+        guard allowed else {
+            warnCannotPaste(into: access == .chosenApps ? front : nil)
             return
         }
         // The panel is already hidden and Bufer deactivated, so focus is on its way back
@@ -350,24 +352,51 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: - Alerts
 
-    private var warnedNoAccessibility = false
+    private var warnedCannotPaste: Set<String> = []
 
-    /// Once per launch: explain why the click only copied.
-    private func warnNoAccessibility() {
-        guard !warnedNoAccessibility else { return }
-        warnedNoAccessibility = true
+    /// Explains why the click only copied: once per launch, and once for each app left out of a limited permission.
+    private func warnCannotPaste(into app: NSRunningApplication?) {
+        guard warnedCannotPaste.insert(app?.bundleIdentifier ?? "").inserted else { return }
+        let name = app?.localizedName ?? "цю програму"
+        let why = app == nil
+            ? "Для вставки по кліку Bufer потрібен дозвіл macOS. Поки що натисни ⌘V сам."
+            : "Bufer дозволено вставляти лише у вибрані програми, а «\(name)» серед них немає. Поки що натисни ⌘V сам."
+        showAccessGuide(title: "Запис скопійовано, але не вставлено", why: why, again: app != nil)
+    }
+
+    /// Before 27.3 macOS asks by itself. Since then it does not lead to the right list, so Bufer explains, once.
+    private func askForAccessAtStart() {
+        guard AppControl.access == .none else { return }
+        guard AppControl.needsGuide else { return AppControl.prompt() }
+        let explained = "explainedAccess"
+        guard !UserDefaults.standard.bool(forKey: explained) else { return }
+        UserDefaults.standard.set(true, forKey: explained)
+        DispatchQueue.main.async { [weak self] in
+            self?.showAccessGuide(title: "Дозволь Bufer вставляти по кліку",
+                                  why: "Без дозволу macOS клік по запису лише копіює, а ⌘V натискаєш сам.", again: false)
+        }
+    }
+
+    private func showAccessGuide(title: String, why: String, again: Bool) {
+        let first = again
+            ? "Вибери Bufer у списку, прибери його кнопкою «−» і додай знову кнопкою «+»."
+            : "Натисни «+» і вибери Bufer. Якщо він уже в списку, спершу прибери його кнопкою «−»."
+        let name = AppControl.settingName
+        let steps = AppControl.needsGuide
+            ? "Відкриється розділ «\(name.uk)» (\(name.en)).\n\n1. \(first)\n"
+                + "2. Вибери «Обійти засоби безпеки системи» (Override System Protections). "
+                + "Якщо вибрати лише окремі програми, у решту Bufer не вставить.\n"
+                + "3. Підтвердь попередження і введи пароль.\n\n"
+                + "macOS так попереджає про кожну програму, що керує іншими. Bufer потрібно це лише для того, щоб натиснути ⌘V."
+            : "Увімкни Bufer у розділі «\(name.uk)» (\(name.en)). "
+                + "Якщо він уже в списку, прибери його кнопкою «−» і додай знову."
         NSApp.activate()
         let alert = NSAlert()
-        alert.messageText = "Запис скопійовано, але не вставлено"
-        alert.informativeText = "Для вставки по кліку Bufer потрібен дозвіл Accessibility. "
-            + "Якщо Bufer уже є в списку, видали його кнопкою «−» і додай знову: "
-            + "після перескладання macOS вважає його новою програмою. "
-            + "Поки що натисни ⌘V сам."
-        alert.addButton(withTitle: "Відкрити налаштування")
+        alert.messageText = title
+        alert.informativeText = why + "\n\n" + steps
+        alert.addButton(withTitle: "Відкрити параметри")
         alert.addButton(withTitle: "Пізніше")
-        if alert.runModal() == .alertFirstButtonReturn {
-            openAccessibilitySettings()
-        }
+        if alert.runModal() == .alertFirstButtonReturn { AppControl.openSettings() }
     }
 
     private func warnHotKeyTaken(_ label: String) {
@@ -482,8 +511,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let settingsItem = item("Налаштування…", #selector(openSettings))
         settingsItem.keyEquivalent = ","
         menu.addItem(settingsItem)
-        if !Paster.hasAccess(prompt: false) {
-            menu.addItem(item("Дозволити вставку по кліку (Accessibility)…", #selector(openAccessibilitySettings)))
+        switch AppControl.access {
+        case .none: menu.addItem(item("Дозволити вставку по кліку…", #selector(openAccessSettings)))
+        case .chosenApps: menu.addItem(item("Дозволити вставку в усі програми…", #selector(openAccessSettings)))
+        case .allApps: break
         }
         menu.addItem(.separator())
         let quit = NSMenuItem(title: "Вийти з Bufer", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
@@ -598,11 +629,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         settings.show()
     }
 
-    @objc private func openAccessibilitySettings() {
-        _ = Paster.hasAccess(prompt: true)
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
-            NSWorkspace.shared.open(url)
-        }
+    @objc private func openAccessSettings() {
+        guard AppControl.needsGuide else { return AppControl.openSettings() }
+        let limited = AppControl.access == .chosenApps
+        showAccessGuide(title: limited ? "Дозволь Bufer вставляти в усі програми" : "Дозволь Bufer вставляти по кліку",
+                        why: limited ? "Зараз Bufer вставляє лише у вибрані програми." : "Без дозволу клік по запису лише копіює.",
+                        again: limited)
     }
 
     #if BUFER_TEST

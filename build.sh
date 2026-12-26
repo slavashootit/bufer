@@ -14,23 +14,24 @@ cp Info.plist "$APP/Contents/Info.plist"
 # Rendered from assets/AppIcon.svg (see the note in that file).
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 
-# A stable signing identity keeps the Accessibility permission across rebuilds.
+# A stable signing identity keeps the permission to paste across rebuilds.
 # Ad-hoc signing changes the signature every build, so macOS silently drops it.
-# Order: $BUFER_SIGN_IDENTITY, an "Apple Development" cert, a self-signed "Bufer Dev" cert.
+# "Bufer Dev" goes first: releases are signed with it, so a local build and an update stay the same app
+# for macOS. Order: $BUFER_SIGN_IDENTITY, "Bufer Dev", an "Apple Development" cert.
 IDENTITY="${BUFER_SIGN_IDENTITY:-}"
+if [ -z "$IDENTITY" ] && security find-certificate -c "Bufer Dev" >/dev/null 2>&1; then
+    IDENTITY="Bufer Dev"
+fi
 if [ -z "$IDENTITY" ]; then
     IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null \
         | awk -F'"' '/Apple Development/ && !found { print $2; found = 1 }' || true)"
-fi
-if [ -z "$IDENTITY" ] && security find-certificate -c "Bufer Dev" >/dev/null 2>&1; then
-    IDENTITY="Bufer Dev"
 fi
 if [ -n "$IDENTITY" ]; then
     codesign --force --sign "$IDENTITY" "$APP"
     echo "Signed with: $IDENTITY"
 else
     codesign --force --sign - "$APP"
-    echo "Signed ad-hoc: after each rebuild re-add Bufer in Accessibility settings."
+    echo "Signed ad-hoc: after each rebuild allow Bufer in Privacy & Security again."
     echo "To fix for good, create a 'Bufer Dev' code signing certificate (see README)."
 fi
 

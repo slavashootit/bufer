@@ -17,12 +17,6 @@ struct PasteRequest {
 /// Puts items back on the pasteboard and presses ⌘V in the frontmost app.
 @MainActor
 enum Paster {
-    /// Accessibility permission is required to post key events to other apps.
-    static func hasAccess(prompt: Bool) -> Bool {
-        let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
-        return AXIsProcessTrustedWithOptions([key: prompt] as CFDictionary)
-    }
-
     static func write(_ request: PasteRequest, store: Store) {
         if let text = request.textOverride {
             let pb = NSPasteboard.general
