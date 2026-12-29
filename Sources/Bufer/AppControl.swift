@@ -39,7 +39,7 @@ enum AppControl {
     /// What the setting is called in System Settings → Privacy & Security.
     static var settingName: (uk: String, en: String) { settingName(ProcessInfo.processInfo.operatingSystemVersion) }
     static func settingName(_ v: OperatingSystemVersion) -> (uk: String, en: String) {
-        if needsGuide(v) { return ("Дозвіл на обхід захисту системи та програм", "System & App Protection Override") }
+        if needsGuide(v) { return ("Обхід захисту системи та програм", "System & App Protection Override") }
         if v.majorVersion == 27 { return ("Керування пристроями й доступ до даних", "Device Control and Data Access") }
         return ("Доступність", "Accessibility")
     }

@@ -384,7 +384,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let name = AppControl.settingName
         let steps = AppControl.needsGuide
             ? "Відкриється розділ «\(name.uk)» (\(name.en)).\n\n1. \(first)\n"
-                + "2. Вибери «Обійти засоби безпеки системи» (Override System Protections). "
+                + "2. Натисни «Обхід системних захистів» (Override System Protections), а не «Оберіть програми». "
                 + "Якщо вибрати лише окремі програми, у решту Bufer не вставить.\n"
                 + "3. Підтвердь попередження і введи пароль.\n\n"
                 + "macOS так попереджає про кожну програму, що керує іншими. Bufer потрібно це лише для того, щоб натиснути ⌘V."
